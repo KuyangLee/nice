@@ -24,6 +24,9 @@ import './UserHomepage.css';
 function UserHomepage() {
   const navigate = useNavigate();
   const [activeSection, setActiveSection] = useState('dashboard');
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [showFeatureModal, setShowFeatureModal] = useState(false);
+  const [featureMessage, setFeatureMessage] = useState('');
   const [recentAnalyses, setRecentAnalyses] = useState([
     {
       id: 1,
@@ -55,12 +58,30 @@ function UserHomepage() {
   ]);
 
   const handleLogout = async () => {
+    setShowLogoutModal(true);
+  };
+
+  const confirmLogout = async () => {
     try {
       await signOut(auth);
       navigate("/login");
     } catch (error) {
       console.error("Logout error:", error);
     }
+  };
+
+  const cancelLogout = () => {
+    setShowLogoutModal(false);
+  };
+
+  const showFeatureNotAvailable = (featureName) => {
+    setFeatureMessage(featureName);
+    setShowFeatureModal(true);
+  };
+
+  const closeFeatureModal = () => {
+    setShowFeatureModal(false);
+    setFeatureMessage('');
   };
 
   const getSentimentIcon = (sentiment) => {
@@ -121,11 +142,17 @@ function UserHomepage() {
         </nav>
 
         <div className="sidebar-footer">
-          <button className="nav-item">
+          <button 
+            className="nav-item"
+            onClick={() => showFeatureNotAvailable('Settings')}
+          >
             <Settings className="nav-icon" />
             Settings
           </button>
-          <button className="nav-item">
+          <button 
+            className="nav-item"
+            onClick={() => showFeatureNotAvailable('Help')}
+          >
             <HelpCircle className="nav-icon" />
             Help
           </button>
@@ -251,7 +278,7 @@ function UserHomepage() {
               <div className="quick-actions">
                 <button 
                   className="action-card"
-                  onClick={() => setActiveSection('analyze')}
+                  onClick={() => showFeatureNotAvailable('Start New Analysis')}
                 >
                   <Search className="action-icon" />
                   <h3>Start New Analysis</h3>
@@ -260,14 +287,17 @@ function UserHomepage() {
                 
                 <button 
                   className="action-card"
-                  onClick={() => setActiveSection('upload')}
+                  onClick={() => showFeatureNotAvailable('Upload Dataset')}
                 >
                   <Upload className="action-icon" />
                   <h3>Upload Dataset</h3>
                   <p>Upload CSV or Excel files for batch analysis</p>
                 </button>
                 
-                <button className="action-card">
+                <button 
+                  className="action-card"
+                  onClick={() => showFeatureNotAvailable('View Trends')}
+                >
                   <TrendingUp className="action-icon" />
                   <h3>View Trends</h3>
                   <p>Analyze sentiment trends over time</p>
@@ -386,6 +416,52 @@ function UserHomepage() {
           </div>
         )}
       </main>
+
+      {/* Logout Confirmation Modal */}
+      {showLogoutModal && (
+        <div className="modal-overlay" onClick={cancelLogout}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-icon warning">
+              <LogOut />
+            </div>
+            <h2 className="modal-title">Confirm Logout</h2>
+            <p className="modal-message">
+              Are you sure you want to logout? You will need to sign in again to access your account.
+            </p>
+            <div className="modal-actions">
+              <button className="modal-btn cancel" onClick={cancelLogout}>
+                Cancel
+              </button>
+              <button className="modal-btn confirm" onClick={confirmLogout}>
+                Yes, Logout
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Feature Not Available Modal */}
+      {showFeatureModal && (
+        <div className="modal-overlay" onClick={closeFeatureModal}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-icon info">
+              <Settings />
+            </div>
+            <h2 className="modal-title">Feature Not Available</h2>
+            <p className="modal-message">
+              <strong>{featureMessage}</strong> feature is currently under development and will be available in a future update.
+            </p>
+            <p className="modal-submessage">
+              We're working hard to bring you this functionality soon. Thank you for your patience!
+            </p>
+            <div className="modal-actions">
+              <button className="modal-btn confirm full" onClick={closeFeatureModal}>
+                Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
