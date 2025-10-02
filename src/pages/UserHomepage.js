@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
@@ -27,7 +27,7 @@ function UserHomepage() {
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [showFeatureModal, setShowFeatureModal] = useState(false);
   const [featureMessage, setFeatureMessage] = useState('');
-  const [recentAnalyses, setRecentAnalyses] = useState([
+  const [recentAnalyses] = useState([
     {
       id: 1,
       platform: 'Amazon',
@@ -114,6 +114,14 @@ function UserHomepage() {
           >
             <BarChart3 className="nav-icon" />
             Dashboard
+          </button>
+          
+          <button 
+            className={`nav-item ${activeSection === 'browse' ? 'active' : ''}`}
+            onClick={() => navigate('/browse-products')}
+          >
+            <Globe className="nav-icon" />
+            Browse Products
           </button>
           
           <button 
@@ -296,11 +304,11 @@ function UserHomepage() {
                 
                 <button 
                   className="action-card"
-                  onClick={() => showFeatureNotAvailable('View Trends')}
+                  onClick={() => navigate('/browse-products')}
                 >
-                  <TrendingUp className="action-icon" />
-                  <h3>View Trends</h3>
-                  <p>Analyze sentiment trends over time</p>
+                  <Globe className="action-icon" />
+                  <h3>Browse Products</h3>
+                  <p>View products from multiple platforms</p>
                 </button>
               </div>
             </div>

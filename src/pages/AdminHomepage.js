@@ -159,6 +159,14 @@ function AdminHomepage() {
           </button>
           
           <button 
+            className={`nav-item ${activeSection === 'browse' ? 'active' : ''}`}
+            onClick={() => navigate('/products')}
+          >
+            <Globe className="nav-icon" />
+            Browse Products
+          </button>
+          
+          <button 
             className={`nav-item ${activeSection === 'users' ? 'active' : ''}`}
             onClick={() => setActiveSection('users')}
           >
