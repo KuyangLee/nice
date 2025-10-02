@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { 
   Plus, 
@@ -11,6 +11,16 @@ import {
   ArrowLeft,
   MessageSquare
 } from "lucide-react";
+import { db } from "../firebase";
+import { 
+  collection, 
+  addDoc, 
+  updateDoc, 
+  deleteDoc, 
+  doc, 
+  getDocs,
+  serverTimestamp 
+} from "firebase/firestore";
 import './ProductsPage.css';
 
 function ProductsPage() {
@@ -19,70 +29,30 @@ function ProductsPage() {
   const [filterPlatform, setFilterPlatform] = useState('All');
   const [showCrudModal, setShowCrudModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  // Mock products data
-  const [products, setProducts] = useState([
-    {
-      id: 1,
-      image: 'https://via.placeholder.com/150',
-      name: 'Wireless Headphones',
-      description: 'High-quality wireless headphones with noise cancellation',
-      platform: 'Amazon',
-      starRating: 4.5,
-      numberOfReviews: 1234,
-      category: 'Electronics'
-    },
-    {
-      id: 2,
-      image: 'https://via.placeholder.com/150',
-      name: 'Gaming Mouse',
-      description: 'RGB gaming mouse with 7 programmable buttons',
-      platform: 'Shopee',
-      starRating: 4.2,
-      numberOfReviews: 856,
-      category: 'Electronics'
-    },
-    {
-      id: 3,
-      image: 'https://via.placeholder.com/150',
-      name: 'Phone Case',
-      description: 'Durable protective case for smartphones',
-      platform: 'Lazada',
-      starRating: 4.8,
-      numberOfReviews: 2341,
-      category: 'Accessories'
-    },
-    {
-      id: 4,
-      image: 'https://via.placeholder.com/150',
-      name: 'USB-C Cable',
-      description: 'Fast charging USB-C cable 2m length',
-      platform: 'Amazon',
-      starRating: 4.3,
-      numberOfReviews: 567,
-      category: 'Accessories'
-    },
-    {
-      id: 5,
-      image: 'https://via.placeholder.com/150',
-      name: 'Laptop Stand',
-      description: 'Adjustable aluminum laptop stand',
-      platform: 'Yelp',
-      starRating: 4.6,
-      numberOfReviews: 432,
-      category: 'Office'
-    },
-    {
-      id: 6,
-      image: 'https://via.placeholder.com/150',
-      name: 'Mechanical Keyboard',
-      description: 'RGB mechanical keyboard with blue switches',
-      platform: 'Steam',
-      starRating: 4.7,
-      numberOfReviews: 1567,
-      category: 'Electronics'
+  // Fetch products from Firebase
+  useEffect(() => {
+    fetchProducts();
+  }, []);
+
+  const fetchProducts = async () => {
+    try {
+      setLoading(true);
+      const querySnapshot = await getDocs(collection(db, "products"));
+      const productsData = [];
+      querySnapshot.forEach((doc) => {
+        productsData.push({ id: doc.id, ...doc.data() });
+      });
+      setProducts(productsData);
+    } catch (error) {
+      console.error("Error fetching products:", error);
+      alert("Failed to load products");
+    } finally {
+      setLoading(false);
     }
-  ]);
+  };
 
   const handleAddProduct = () => {
     setEditingProduct(null);
@@ -94,14 +64,55 @@ function ProductsPage() {
     setShowCrudModal(true);
   };
 
-  const handleDeleteProduct = (productId) => {
+  const handleDeleteProduct = async (productId) => {
     if (window.confirm('Are you sure you want to delete this product?')) {
-      setProducts(products.filter(p => p.id !== productId));
+      try {
+        await deleteDoc(doc(db, "products", productId));
+        setProducts(products.filter(p => p.id !== productId));
+        alert("Product deleted successfully!");
+      } catch (error) {
+        console.error("Error deleting product:", error);
+        alert("Failed to delete product");
+      }
     }
   };
 
   const handleViewProduct = (product) => {
-    alert(`Viewing details for: ${product.name}`);
+    alert(`Viewing details for: ${product.name}\n\nPlatform: ${product.platform}\nRating: ${product.starRating}\nReviews: ${product.numberOfReviews}`);
+  };
+
+  const handleSaveProduct = async (productData) => {
+    try {
+      if (editingProduct) {
+        // Update existing product
+        const productRef = doc(db, "products", editingProduct.id);
+        await updateDoc(productRef, {
+          ...productData,
+          updatedAt: serverTimestamp()
+        });
+        
+        // Update local state
+        setProducts(products.map(p => 
+          p.id === editingProduct.id ? { ...productData, id: p.id } : p
+        ));
+        alert("Product updated successfully!");
+      } else {
+        // Add new product
+        const docRef = await addDoc(collection(db, "products"), {
+          ...productData,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        
+        // Update local state
+        setProducts([...products, { ...productData, id: docRef.id }]);
+        alert("Product added successfully!");
+      }
+      setShowCrudModal(false);
+    } catch (error) {
+      console.error("Error saving product:", error);
+      alert("Failed to save product. Please try again.");
+    }
   };
 
   const filteredProducts = products.filter(product => {
@@ -128,6 +139,17 @@ function ProductsPage() {
     }
     return stars;
   };
+
+  if (loading) {
+    return (
+      <div className="products-page">
+        <div className="loading-container">
+          <div className="spinner-large"></div>
+          <p>Loading products...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="products-page">
@@ -186,7 +208,11 @@ function ProductsPage() {
         {filteredProducts.map((product) => (
           <div key={product.id} className="product-card">
             <div className="product-image-container">
-              <img src={product.image} alt={product.name} className="product-image" />
+              <img 
+                src={product.image || 'https://via.placeholder.com/150'} 
+                alt={product.name} 
+                className="product-image" 
+              />
               <div className="product-platform-badge">{product.platform}</div>
             </div>
             
@@ -202,7 +228,7 @@ function ProductsPage() {
               </div>
               
               <div className="product-reviews">
-                <span className="review-count">{product.numberOfReviews.toLocaleString()} reviews</span>
+                <span className="review-count">{product.numberOfReviews?.toLocaleString() || 0} reviews</span>
               </div>
             </div>
 
@@ -244,18 +270,7 @@ function ProductsPage() {
         <ProductCrudModal
           product={editingProduct}
           onClose={() => setShowCrudModal(false)}
-          onSave={(productData) => {
-            if (editingProduct) {
-              // Update existing product
-              setProducts(products.map(p => 
-                p.id === editingProduct.id ? { ...productData, id: p.id } : p
-              ));
-            } else {
-              // Add new product
-              setProducts([...products, { ...productData, id: Date.now() }]);
-            }
-            setShowCrudModal(false);
-          }}
+          onSave={handleSaveProduct}
         />
       )}
     </div>
@@ -432,7 +447,7 @@ function ProductCrudModal({ product, onClose, onSave }) {
               {product ? 'Update Product' : 'Add Product'}
             </button>
           </div>
-        </form>
+        </form>vv
       </div>
     </div>
   );
