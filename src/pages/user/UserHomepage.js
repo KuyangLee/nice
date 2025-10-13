@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
-import { auth } from "../firebase";
+import { auth } from "../../firebase";
 import { 
   MessageSquare, 
   User,
@@ -58,6 +58,12 @@ function UserHomepage() {
     return sentiment.toLowerCase();
   };
 
+  // Added handler for Upload Data navigation
+  const handleUploadClick = () => {
+    setActiveTab('upload');
+    navigate('/upload-data');
+  };
+
   return (
     <div className="user-homepage-purple">
       {/* Top Navigation */}
@@ -84,13 +90,13 @@ function UserHomepage() {
           </button>
           <button 
             className={`nav-tab ${activeTab === 'upload' ? 'active' : ''}`}
-            onClick={() => setActiveTab('upload')}
+            onClick={handleUploadClick}
           >
             Upload Data
           </button>
           <button 
             className={`nav-tab ${activeTab === 'history' ? 'active' : ''}`}
-            onClick={() => setActiveTab('history')}
+            onClick={() => navigate('/analysis-history')}
           >
             Analysis History
           </button>
@@ -111,7 +117,7 @@ function UserHomepage() {
       <main className="main-content-purple">
         {/* Welcome Section */}
         <div className="welcome-section">
-          <h1 className="welcome-title">Welcome, Lenin</h1>
+          <h1 className="welcome-title">Welcome, User</h1>
           <div className="welcome-divider"></div>
         </div>
 

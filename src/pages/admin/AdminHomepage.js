@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
-import { auth, db } from "../firebase";
+import { auth, db } from "../../firebase";
 import { collection, getDocs, query, orderBy, limit } from "firebase/firestore";
 import { 
   LayoutDashboard,
@@ -26,8 +26,8 @@ import {
 import './AdminHomepage.css';
 
 // Import page components
-import DashboardPage from './admin/DashboardPage';
-import ReviewsPage from './admin/ReviewsPage';
+import DashboardPage from './DashboardPage';
+import ReviewsPage from './ReviewsPage';
 
 function AdminHomepage() {
   const navigate = useNavigate();
