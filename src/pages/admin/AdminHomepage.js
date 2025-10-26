@@ -24,8 +24,7 @@ import {
   PieChart
 } from "lucide-react";
 import './AdminHomepage.css';
-
-// Import page components
+import AddShop from './AddShop'; // eto bago
 import DashboardPage from './DashboardPage';
 import ReviewsPage from './ReviewsPage';
 
@@ -85,6 +84,17 @@ function AdminHomepage() {
       description: 'Compare products across platforms',
       available: false
     },
+
+
+//eto yung bago
+    {
+  id: 'add-shop',  
+  label: 'Add Shop',  
+  icon: <Plus className="nav-icon" />,
+  description: 'Add new shop manually', 
+  available: true  
+},
+
     {
       id: 'platforms',
       label: 'Platforms',
@@ -138,15 +148,17 @@ function AdminHomepage() {
   };
 
   const renderPage = () => {
-    switch (currentPage) {
-      case 'dashboard':
-        return <DashboardPage />;
-      case 'reviews':
-        return <ReviewsPage />;
-      default:
-        return <DashboardPage />;
-    }
-  };
+  switch (currentPage) {
+    case 'dashboard':
+      return <DashboardPage />;
+    case 'reviews':
+      return <ReviewsPage />;
+    case 'add-shop':  // eto pa bago
+      return <AddShop />;
+    default:
+      return <DashboardPage />;
+  }
+};
 
   return (
     <div className="admin-homepage-new">

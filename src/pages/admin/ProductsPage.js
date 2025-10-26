@@ -30,11 +30,13 @@ function ProductsPage() {
   const [showCrudModal, setShowCrudModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [products, setProducts] = useState([]);
+  const [shops, setShops] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Fetch products from Firebase
+  // Fetch products and shops from Firebase
   useEffect(() => {
     fetchProducts();
+    fetchShops();
   }, []);
 
   const fetchProducts = async () => {
@@ -51,6 +53,19 @@ function ProductsPage() {
       alert("Failed to load products");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchShops = async () => {
+    try {
+      const querySnapshot = await getDocs(collection(db, "shops"));
+      const shopsData = [];
+      querySnapshot.forEach((doc) => {
+        shopsData.push({ id: doc.id, ...doc.data() });
+      });
+      setShops(shopsData);
+    } catch (error) {
+      console.error("Error fetching shops:", error);
     }
   };
 
@@ -78,7 +93,8 @@ function ProductsPage() {
   };
 
   const handleViewProduct = (product) => {
-    alert(`Viewing details for: ${product.name}\n\nPlatform: ${product.platform}\nRating: ${product.starRating}\nReviews: ${product.numberOfReviews}`);
+    const shopName = product.shopId ? shops.find(s => s.id === product.shopId)?.shopName || 'N/A' : 'N/A';
+    alert(`Viewing details for: ${product.name}\n\nPlatform: ${product.platform}\nShop: ${shopName}\nRating: ${product.starRating}\nReviews: ${product.numberOfReviews}`);
   };
 
   const handleSaveProduct = async (productData) => {
@@ -269,6 +285,7 @@ function ProductsPage() {
       {showCrudModal && (
         <ProductCrudModal
           product={editingProduct}
+          shops={shops}
           onClose={() => setShowCrudModal(false)}
           onSave={handleSaveProduct}
         />
@@ -278,7 +295,7 @@ function ProductsPage() {
 }
 
 // CRUD Modal Component
-function ProductCrudModal({ product, onClose, onSave }) {
+function ProductCrudModal({ product, shops, onClose, onSave }) {
   const [formData, setFormData] = useState({
     name: product?.name || '',
     description: product?.description || '',
@@ -286,6 +303,7 @@ function ProductCrudModal({ product, onClose, onSave }) {
     starRating: product?.starRating || 0,
     numberOfReviews: product?.numberOfReviews || 0,
     category: product?.category || 'Electronics',
+    shopId: product?.shopId || '',
     image: product?.image || ''
   });
 
@@ -392,6 +410,30 @@ function ProductCrudModal({ product, onClose, onSave }) {
                   placeholder="e.g., Electronics"
                 />
               </div>
+
+              <div className="form-group">
+                <label className="form-label">Shop</label>
+                <select
+                  name="shopId"
+                  value={formData.shopId}
+                  onChange={handleChange}
+                  className="form-select"
+                >
+                  <option value="">Select a shop (optional)</option>
+                  {shops.length === 0 ? (
+                    <option value="" disabled>No shops available</option>
+                  ) : (
+                    shops.map((shop) => (
+                      <option key={shop.id} value={shop.id}>
+                        {shop.shopName} - {shop.platform}
+                      </option>
+                    ))
+                  )}
+                </select>
+                {shops.length === 0 && (
+                  <p className="helper-text">No shops added yet. Add a shop first to select it here.</p>
+                )}
+              </div>
             </div>
           </div>
 
@@ -447,7 +489,7 @@ function ProductCrudModal({ product, onClose, onSave }) {
               {product ? 'Update Product' : 'Add Product'}
             </button>
           </div>
-        </form>vv
+        </form>
       </div>
     </div>
   );
