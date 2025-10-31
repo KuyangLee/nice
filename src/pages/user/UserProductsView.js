@@ -1,7 +1,16 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
-  PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer,
-  LineChart, Line, XAxis, YAxis, CartesianGrid
+  PieChart,
+  Pie,
+  Cell,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
 } from "recharts";
 import { useNavigate } from "react-router-dom";
 import {
@@ -25,159 +34,179 @@ import "./UserHomepage.css";
 function UserProductsView() {
   const navigate = useNavigate();
 
-  // State for product list
+  // State: products, filters, sentiment
   const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  // Filters and search
+  const [loadingProducts, setLoadingProducts] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterPlatform, setFilterPlatform] = useState("All");
   const [filterCategory, setFilterCategory] = useState("All");
 
-  // Modal & selected product
+  // Modal and selected product
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [activeReviewTab, setActiveReviewTab] = useState("all");
 
-  // Sentiment data from backend
+  // Sentiment Data
   const [sentimentData, setSentimentData] = useState([]);
   const [trendData, setTrendData] = useState([]);
   const [loadingSentiment, setLoadingSentiment] = useState(false);
   const [sentimentError, setSentimentError] = useState(null);
 
-  useEffect(() => {
-    fetchProducts();
-  }, []);
-
-  // Fetch products from Firestore
-  const fetchProducts = async () => {
+  /** ─── 🔹 Fetch products from Firestore ───────────────────────────── */
+  const fetchProducts = useCallback(async () => {
+    setLoadingProducts(true);
     try {
-      setLoading(true);
       const querySnapshot = await getDocs(collection(db, "products"));
-      const productsData = [];
-      querySnapshot.forEach((doc) => {
-        productsData.push({ id: doc.id, ...doc.data() });
-      });
-      setProducts(productsData);
+      const productsList = querySnapshot.docs.map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      }));
+      setProducts(productsList);
     } catch (error) {
       console.error("Error fetching products:", error);
     } finally {
-      setLoading(false);
+      setLoadingProducts(false);
     }
-  };
+  }, []);
 
-  const categories = ["All", ...new Set(products.map((p) => p.category).filter(Boolean))];
+  useEffect(() => {
+    fetchProducts();
+  }, [fetchProducts]);
 
-  const filteredProducts = products.filter((product) => {
-    const matchesSearch =
-      product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      product.description.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesPlatform = filterPlatform === "All" || product.platform === filterPlatform;
-    const matchesCategory = filterCategory === "All" || product.category === filterCategory;
-    return matchesSearch && matchesPlatform && matchesCategory;
-  });
+  /** ─── 🔹 Filtered products based on search/filter ────────────────── */
+  const filteredProducts = useMemo(() => {
+    return products.filter((product) => {
+      const query = searchQuery.toLowerCase();
+      const matchesSearch =
+        product.name?.toLowerCase().includes(query) ||
+        product.description?.toLowerCase().includes(query);
+      const matchesPlatform =
+        filterPlatform === "All" || product.platform === filterPlatform;
+      const matchesCategory =
+        filterCategory === "All" || product.category === filterCategory;
+      return matchesSearch && matchesPlatform && matchesCategory;
+    });
+  }, [products, searchQuery, filterPlatform, filterCategory]);
 
-  // Open modal and fetch sentiment data
+  const categories = useMemo(
+    () => ["All", ...new Set(products.map((p) => p.category).filter(Boolean))],
+    [products]
+  );
+
+  /** ─── 🔹 Fetch Sentiment Data ────────────────────────────────────── */
   const handleViewDetails = async (product) => {
     setSelectedProduct(product);
     setShowDetailsModal(true);
     setActiveReviewTab("all");
-    setSentimentData([]);
-    setTrendData([]);
     setSentimentError(null);
     setLoadingSentiment(true);
+    setSentimentData([]);
+    setTrendData([]);
 
     try {
       // Fetch sentiment summary
-      const res = await fetch(
+      const sentimentRes = await fetch(
         `http://localhost:8000/predict_sentiment?name=${encodeURIComponent(product.name)}`
       );
-      const data = await res.json();
+      const sentimentJson = await sentimentRes.json();
 
-      if (data.error) {
-        setSentimentError(data.error);
+      if (sentimentJson.error) {
+        setSentimentError(sentimentJson.error);
         return;
       }
 
-      const total = data.total_reviews || 1;
-
-      const formattedData = [
-        { name: "Positive", value: data.counts.Positive, percent: ((data.counts.Positive / total) * 100).toFixed(1), color: "#2E7D32" },
-        { name: "Neutral", value: data.counts.Neutral, percent: ((data.counts.Neutral / total) * 100).toFixed(1), color: "#FDD835" },
-        { name: "Negative", value: data.counts.Negative, percent: ((data.counts.Negative / total) * 100).toFixed(1), color: "#E53935" },
+      const total = sentimentJson.total_reviews || 1;
+      const formatted = [
+        {
+          name: "Positive",
+          value: sentimentJson.counts.Positive,
+          percent: ((sentimentJson.counts.Positive / total) * 100).toFixed(1),
+          color: "#2E7D32",
+        },
+        {
+          name: "Neutral",
+          value: sentimentJson.counts.Neutral,
+          percent: ((sentimentJson.counts.Neutral / total) * 100).toFixed(1),
+          color: "#FDD835",
+        },
+        {
+          name: "Negative",
+          value: sentimentJson.counts.Negative,
+          percent: ((sentimentJson.counts.Negative / total) * 100).toFixed(1),
+          color: "#E53935",
+        },
       ];
+      setSentimentData(formatted);
 
-      setSentimentData(formattedData);
-
-      // Fetch sentiment trend
+      // Fetch trend
       const trendRes = await fetch(
         `http://localhost:8000/sentiment_trend?name=${encodeURIComponent(product.name)}`
       );
       const trendJson = await trendRes.json();
       setTrendData(trendJson);
     } catch (err) {
-      console.error("Fetch Error:", err);
-      setSentimentError("⚠️ Failed to fetch sentiment data. Please try again later.");
+      console.error(err);
+      setSentimentError("⚠️ Failed to fetch sentiment data. Try again later.");
     } finally {
       setLoadingSentiment(false);
     }
   };
 
-  const closeDetailsModal = () => {
+  const closeModal = () => {
     setShowDetailsModal(false);
     setSelectedProduct(null);
   };
 
-  const renderStars = (rating) => {
-    const stars = [];
-    const fullStars = Math.floor(rating);
-    for (let i = 0; i < 5; i++) {
-      stars.push(<Star key={i} className={`star-icon ${i < fullStars ? "filled" : "empty"}`} />);
-    }
-    return stars;
+  /** ─── 🔹 Helpers ────────────────────────────────────────────────── */
+  const renderStars = (rating = 0) => {
+    return Array.from({ length: 5 }, (_, i) => (
+      <Star key={i} className={`star-icon ${i < Math.floor(rating) ? "filled" : "empty"}`} />
+    ));
   };
 
-  // Compute review counts based on sentiment data
-  const reviewCounts = {
-    positive: sentimentData.find(d => d.name === "Positive")?.value || 0,
-    neutral: sentimentData.find(d => d.name === "Neutral")?.value || 0,
-    negative: sentimentData.find(d => d.name === "Negative")?.value || 0,
-  };
-  reviewCounts.all = reviewCounts.positive + reviewCounts.neutral + reviewCounts.negative;
-
-  const getReviewsByTab = (tab) => {
-    const reviews = [];
-    const sampleTexts = {
-      positive: ["Excellent product!", "Superb quality!", "Highly recommended!", "Worth every penny!", "Good quality!"],
-      neutral: ["It’s okay.", "Average experience.", "Nothing special.", "Could be better.", "Neutral feedback."],
-      negative: ["Bad experience.", "Poor quality.", "Not worth it.", "Very disappointed.", "Terrible product!"]
+  const reviewCounts = useMemo(() => {
+    const get = (name) => sentimentData.find((d) => d.name === name)?.value || 0;
+    return {
+      positive: get("Positive"),
+      neutral: get("Neutral"),
+      negative: get("Negative"),
+      all: get("Positive") + get("Neutral") + get("Negative"),
     };
+  }, [sentimentData]);
 
-    const addFakeReviews = (type, count) => {
-      for (let i = 1; i <= Math.min(count, 10); i++) {
-        reviews.push({
-          id: `${type}-${i}`,
-          reviewer: `User ${i}`,
-          date: "2025-01-01",
-          rating: type === "positive" ? 5 : type === "neutral" ? 3 : 1,
-          text: sampleTexts[type][i % sampleTexts[type].length],
-          verified: true,
-          type,
-        });
-      }
-    };
+  const getReviewsByTab = useCallback(
+    (tab) => {
+      const sampleTexts = {
+        positive: ["Excellent product!", "Superb quality!", "Highly recommended!", "Worth every penny!", "Good quality!"],
+        neutral: ["It’s okay.", "Average experience.", "Nothing special.", "Could be better.", "Neutral feedback."],
+        negative: ["Bad experience.", "Poor quality.", "Not worth it.", "Very disappointed.", "Terrible product!"],
+      };
+      const reviews = [];
+      const add = (type, count) => {
+        for (let i = 0; i < Math.min(count, 10); i++) {
+          reviews.push({
+            id: `${type}-${i}`,
+            reviewer: `User ${i + 1}`,
+            date: "2025-01-01",
+            rating: type === "positive" ? 5 : type === "neutral" ? 3 : 1,
+            text: sampleTexts[type][i % sampleTexts[type].length],
+            verified: true,
+            type,
+          });
+        }
+      };
+      if (tab === "all") {
+        add("positive", reviewCounts.positive);
+        add("neutral", reviewCounts.neutral);
+        add("negative", reviewCounts.negative);
+      } else add(tab, reviewCounts[tab] || 0);
+      return reviews;
+    },
+    [reviewCounts]
+  );
 
-    if (tab === "all") {
-      addFakeReviews("positive", reviewCounts.positive);
-      addFakeReviews("neutral", reviewCounts.neutral);
-      addFakeReviews("negative", reviewCounts.negative);
-    } else {
-      addFakeReviews(tab, reviewCounts[tab] || 0);
-    }
-    return reviews;
-  };
-
-  if (loading) {
+  /** ─── 🔹 Loading State ───────────────────────────────────────────── */
+  if (loadingProducts) {
     return (
       <div className="user-homepage-purple">
         <header className="top-nav-purple">
@@ -196,6 +225,7 @@ function UserProductsView() {
     );
   }
 
+  /** ─── 🔹 Main UI ─────────────────────────────────────────────────── */
   return (
     <div className="user-homepage-purple">
       {/* Header */}
@@ -207,14 +237,24 @@ function UserProductsView() {
           </div>
         </div>
         <nav className="nav-tabs-purple">
-          <button className={`nav-tab`} onClick={() => navigate("/user-home")}>Dashboard</button>
-          <button className={`nav-tab active`}>Browse Product</button>
-          <button className={`nav-tab`} onClick={() => navigate("/upload-data")}>Upload Data</button>
-          <button className={`nav-tab`} onClick={() => navigate("/analysis-history")}>Analysis History</button>
+          <button onClick={() => navigate("/user-home")} className="nav-tab">
+            Dashboard
+          </button>
+          <button className="nav-tab active">Browse Product</button>
+          <button onClick={() => navigate("/upload-data")} className="nav-tab">
+            Upload Data
+          </button>
+          <button onClick={() => navigate("/analysis-history")} className="nav-tab">
+            Analysis History
+          </button>
         </nav>
         <div className="nav-right">
-          <button className="settings-btn-purple"><Settings className="settings-icon" />Settings</button>
-          <button className="profile-btn-purple"><User className="profile-icon" /></button>
+          <button className="settings-btn-purple">
+            <Settings className="settings-icon" /> Settings
+          </button>
+          <button className="profile-btn-purple">
+            <User className="profile-icon" />
+          </button>
         </div>
       </header>
 
@@ -232,7 +272,11 @@ function UserProductsView() {
         </div>
         <div className="filter-group-purple">
           <Filter className="filter-icon-purple" />
-          <select value={filterPlatform} onChange={(e) => setFilterPlatform(e.target.value)} className="filter-select-purple">
+          <select
+            value={filterPlatform}
+            onChange={(e) => setFilterPlatform(e.target.value)}
+            className="filter-select-purple"
+          >
             <option value="All">All Platforms</option>
             <option value="Amazon">Amazon</option>
             <option value="Yelp">Yelp</option>
@@ -240,36 +284,60 @@ function UserProductsView() {
             <option value="Shopee">Shopee</option>
             <option value="Lazada">Lazada</option>
           </select>
-          <select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)} className="filter-select-purple">
+          <select
+            value={filterCategory}
+            onChange={(e) => setFilterCategory(e.target.value)}
+            className="filter-select-purple"
+          >
             {categories.map((cat) => (
-              <option key={cat} value={cat}>{cat === "All" ? "All Categories" : cat}</option>
+              <option key={cat} value={cat}>
+                {cat === "All" ? "All Categories" : cat}
+              </option>
             ))}
           </select>
         </div>
       </div>
 
-      {/* Product Grid */}
+      {/* Products Grid */}
       <div className="products-grid-purple">
         {filteredProducts.length === 0 ? (
-          <div className="no-products-purple"><p>No products found</p></div>
+          <div className="no-products-purple">
+            <p>No products found</p>
+          </div>
         ) : (
           filteredProducts.map((product) => (
-            <div key={product.id} className="product-card-purple" onClick={() => handleViewDetails(product)}>
+            <div
+              key={product.id}
+              className="product-card-purple"
+              onClick={() => handleViewDetails(product)}
+            >
               <div className="product-image-container-purple">
-                <img src={product.image || "https://via.placeholder.com/150"} alt={product.name} className="product-image-purple" />
+                <img
+                  src={product.image || "https://via.placeholder.com/150"}
+                  alt={product.name}
+                  className="product-image-purple"
+                />
                 <div className="product-platform-badge-purple">{product.platform}</div>
               </div>
               <div className="product-info-purple">
-                <h3 className="product-name-purple">{product.name}</h3>
-                <p className="product-description-purple">{product.description}</p>
+                <h3>{product.name}</h3>
+                <p>{product.description}</p>
                 <div className="product-rating-purple">
                   <div className="stars-container-purple">{renderStars(product.starRating)}</div>
                   <span className="rating-text-purple">{product.starRating}</span>
                 </div>
                 <div className="product-footer-purple">
-                  <span className="review-count-purple">{product.numberOfReviews?.toLocaleString() || 0} reviews</span>
-                  <button className="view-details-btn-purple" onClick={(e) => { e.stopPropagation(); handleViewDetails(product); }}>
-                    <Eye className="btn-icon-purple" />View Details 
+                  <span className="review-count-purple">
+                    {product.numberOfReviews?.toLocaleString() || 0} reviews
+                  </span>
+                  <button
+                    className="view-details-btn-purple"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleViewDetails(product);
+                    }}
+                  >
+                    <Eye className="btn-icon-purple" /> View Details
                   </button>
                 </div>
               </div>
@@ -278,63 +346,78 @@ function UserProductsView() {
         )}
       </div>
 
-      {/* Product Modal */}
+      {/* Details Modal */}
       {showDetailsModal && selectedProduct && (
-        <div className="modal-overlay-products" onClick={closeDetailsModal}>
+        <div className="modal-overlay-products" onClick={closeModal}>
           <div className="details-modal-purple" onClick={(e) => e.stopPropagation()}>
-            <button className="close-modal-btn-purple" onClick={closeDetailsModal}><X /></button>
-            <div className="modal-content-products">
+            <button className="close-modal-btn-purple" onClick={closeModal}>
+              <X />
+            </button>
 
+            <div className="modal-content-products">
               {/* Product Info */}
               <div className="product-details-section">
                 <div className="modal-image-section-purple">
-                  <img src={selectedProduct.image || "https://via.placeholder.com/400"} alt={selectedProduct.name} className="modal-product-image-purple" />
+                  <img
+                    src={selectedProduct.image || "https://via.placeholder.com/400"}
+                    alt={selectedProduct.name}
+                    className="modal-product-image-purple"
+                  />
                 </div>
                 <div className="modal-info-section-purple">
                   <div className="modal-badges-purple">
                     <span className="modal-platform-badge-purple">{selectedProduct.platform}</span>
-                    {selectedProduct.category && <span className="modal-category-badge-purple">{selectedProduct.category}</span>}
+                    {selectedProduct.category && (
+                      <span className="modal-category-badge-purple">
+                        {selectedProduct.category}
+                      </span>
+                    )}
                   </div>
-                  <h2 className="modal-product-name-purple">{selectedProduct.name}</h2>
+                  <h2>{selectedProduct.name}</h2>
                   <div className="modal-rating-purple">
-                    <div className="stars-container-purple large">{renderStars(selectedProduct.starRating)}</div>
-                    <span className="rating-number-purple">{selectedProduct.starRating} out of 5</span>
+                    <div className="stars-container-purple large">
+                      {renderStars(selectedProduct.starRating)}
+                    </div>
+                    <span>{selectedProduct.starRating} out of 5</span>
                   </div>
-                  <div className="modal-description-purple">
-                    <h3>About this product</h3>
-                    <p>{selectedProduct.description || "No description available."}</p>
-                  </div>
+                  <p>{selectedProduct.description || "No description available."}</p>
                 </div>
               </div>
 
               {/* Reviews Section */}
               <div className="reviews-section-purple">
-                <h3 className="reviews-title-purple">Customer Reviews</h3>
+                <h3>Customer Reviews</h3>
                 <div className="review-tabs-purple">
-                  {["all", "positive", "neutral", "negative"].map(tab => (
+                  {["all", "positive", "neutral", "negative"].map((tab) => (
                     <button
                       key={tab}
                       className={`review-tab-purple ${tab} ${activeReviewTab === tab ? "active" : ""}`}
                       onClick={() => setActiveReviewTab(tab)}
                     >
-                      {tab === "positive" && <ThumbsUp className="tab-icon-purple" />}
-                      {tab === "neutral" && <Minus className="tab-icon-purple" />}
-                      {tab === "negative" && <ThumbsDown className="tab-icon-purple" />}
+                      {tab === "positive" && <ThumbsUp />}
+                      {tab === "neutral" && <Minus />}
+                      {tab === "negative" && <ThumbsDown />}
                       {tab.charAt(0).toUpperCase() + tab.slice(1)} ({reviewCounts[tab]})
                     </button>
                   ))}
                 </div>
 
                 <div className="reviews-list-purple">
-                  {getReviewsByTab(activeReviewTab).slice(0, 10).map((review) => (
+                  {getReviewsByTab(activeReviewTab).map((review) => (
                     <div key={review.id} className="review-item-purple">
                       <div className="review-header-purple">
                         <div className="reviewer-info-purple">
-                          <div className="reviewer-avatar-purple"><User /></div>
+                          <div className="reviewer-avatar-purple">
+                            <User />
+                          </div>
                           <div>
                             <div className="reviewer-name-purple">
                               {review.reviewer}
-                              {review.verified && <span className="verified-badge-purple">Verified Purchase</span>}
+                              {review.verified && (
+                                <span className="verified-badge-purple">
+                                  Verified Purchase
+                                </span>
+                              )}
                             </div>
                             <div className="review-date-purple">{review.date}</div>
                           </div>
@@ -347,11 +430,11 @@ function UserProductsView() {
                 </div>
               </div>
 
-              {/* Sentiment Summary Pie Chart */}
+              {/* Sentiment Charts */}
               <div className="sentiment-chart-container">
-                <h4 className="sentiment-chart-title">General Sentiment Summary</h4>
+                <h4>General Sentiment Summary</h4>
                 {loadingSentiment ? (
-                  <p>⏳ Analyzing product sentiment...</p>
+                  <p>⏳ Analyzing sentiment...</p>
                 ) : sentimentError ? (
                   <p>{sentimentError}</p>
                 ) : sentimentData.length === 0 ? (
@@ -368,10 +451,10 @@ function UserProductsView() {
                         outerRadius={120}
                         startAngle={90}
                         endAngle={450}
-                        label={({ name, value }) => `${name} - ${value} Reviews`}
+                        label={({ name, value }) => `${name} - ${value}`}
                       >
                         {sentimentData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} />
+                          <Cell key={index} fill={entry.color} />
                         ))}
                       </Pie>
                       <Tooltip formatter={(value, name) => [`${value} Reviews`, name]} />
@@ -389,9 +472,8 @@ function UserProductsView() {
                 )}
               </div>
 
-              {/* Sentiment Trend Line Chart */}
               <div className="sentiment-trend-container">
-                <h4 className="sentiment-chart-title">Customer Sentiment Trend Overtime</h4>
+                <h4>Customer Sentiment Trend Over Time</h4>
                 {trendData.length === 0 ? (
                   <p>⚠️ No trend data available.</p>
                 ) : (
@@ -402,14 +484,13 @@ function UserProductsView() {
                       <YAxis />
                       <Tooltip />
                       <Legend />
-                      <Line type="monotone" dataKey="positive" stroke="#2E7D32" name="Positive" strokeWidth={2} dot={{ r: 5 }} />
-                      <Line type="monotone" dataKey="neutral" stroke="#FDD835" name="Neutral" strokeWidth={2} dot={{ r: 5 }} />
-                      <Line type="monotone" dataKey="negative" stroke="#E53935" name="Negative" strokeWidth={2} dot={{ r: 5 }} />
+                      <Line dataKey="positive" stroke="#2E7D32" name="Positive" strokeWidth={2} />
+                      <Line dataKey="neutral" stroke="#FDD835" name="Neutral" strokeWidth={2} />
+                      <Line dataKey="negative" stroke="#E53935" name="Negative" strokeWidth={2} />
                     </LineChart>
                   </ResponsiveContainer>
                 )}
               </div>
-
             </div>
           </div>
         </div>

@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+pandas
+torch
+transformers
+scikit-learn
+numpy
+firebase-admin
+python-multipart
+pydantic
+requests

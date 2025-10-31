@@ -1,20 +1,21 @@
-// src/firebase.js
+// firebase.js
 import { initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
-import { getStorage } from "firebase/storage";
+import { getAuth } from "firebase/auth"; 
 
 const firebaseConfig = {
-  apiKey: "AIzaSyCauCykKutgzDi6qi3eRP5QRKjOMmw8nq0",
-  authDomain: "customer-feedback-sentim-58ad4.firebaseapp.com",
-  projectId: "customer-feedback-sentim-58ad4",
-  storageBucket: "customer-feedback-sentim-58ad4.appspot.com", // ✅ fix this
-  messagingSenderId: "908303208926",
-  appId: "1:908303208926:web:911c358bd49afc32820d4f"
+  apiKey: "AIzaSyBL8xFH4nJ-jOvgtxQux7VuaIyMGMVptVI",  
+  authDomain: "recipeapp-81cab.firebaseapp.com",
+  projectId: "recipeapp-81cab", 
+  storageBucket: "recipeapp-81cab.appspot.com",
+  messagingSenderId: "95568561199",
+  appId: "1:95568561199:web:XXXXXXXXXXXX", 
 };
 
 const app = initializeApp(firebaseConfig);
 
-export const auth = getAuth(app);
-export const db = getFirestore(app);
-export const storage = getStorage(app); // ✅ must be exported
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+
+export { db, auth };

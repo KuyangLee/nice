@@ -4,7 +4,6 @@ import {
   Plus, 
   Search, 
   Filter, 
-  Star, 
   Edit, 
   Trash2, 
   Eye,
@@ -21,7 +20,8 @@ import {
   getDocs,
   serverTimestamp 
 } from "firebase/firestore";
-import './ProductsPage.css';
+import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import "./ProductsPage.css";
 
 function ProductsPage() {
   const navigate = useNavigate();
@@ -32,6 +32,7 @@ function ProductsPage() {
   const [products, setProducts] = useState([]);
   const [shops, setShops] = useState([]);
   const [loading, setLoading] = useState(true);
+  const storage = getStorage();
 
   // Fetch products and shops from Firebase
   useEffect(() => {
@@ -94,7 +95,7 @@ function ProductsPage() {
 
   const handleViewProduct = (product) => {
     const shopName = product.shopId ? shops.find(s => s.id === product.shopId)?.shopName || 'N/A' : 'N/A';
-    alert(`Viewing details for: ${product.name}\n\nPlatform: ${product.platform}\nShop: ${shopName}\nRating: ${product.starRating}\nReviews: ${product.numberOfReviews}`);
+    alert(`Viewing details for: ${product.name}\n\nPlatform: ${product.platform}\nShop: ${shopName}\nFile: ${product.fileName || 'None'}`);
   };
 
   const handleSaveProduct = async (productData) => {
@@ -106,8 +107,6 @@ function ProductsPage() {
           ...productData,
           updatedAt: serverTimestamp()
         });
-        
-        // Update local state
         setProducts(products.map(p => 
           p.id === editingProduct.id ? { ...productData, id: p.id } : p
         ));
@@ -119,8 +118,6 @@ function ProductsPage() {
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
         });
-        
-        // Update local state
         setProducts([...products, { ...productData, id: docRef.id }]);
         alert("Product added successfully!");
       }
@@ -137,24 +134,6 @@ function ProductsPage() {
     const matchesPlatform = filterPlatform === 'All' || product.platform === filterPlatform;
     return matchesSearch && matchesPlatform;
   });
-
-  const renderStars = (rating) => {
-    const stars = [];
-    const fullStars = Math.floor(rating);
-    const hasHalfStar = rating % 1 !== 0;
-
-    for (let i = 0; i < fullStars; i++) {
-      stars.push(<Star key={i} className="star filled" />);
-    }
-    if (hasHalfStar) {
-      stars.push(<Star key="half" className="star half" />);
-    }
-    const remaining = 5 - Math.ceil(rating);
-    for (let i = 0; i < remaining; i++) {
-      stars.push(<Star key={`empty-${i}`} className="star empty" />);
-    }
-    return stars;
-  };
 
   if (loading) {
     return (
@@ -235,17 +214,12 @@ function ProductsPage() {
             <div className="product-info">
               <h3 className="product-name">{product.name}</h3>
               <p className="product-description">{product.description}</p>
-              
-              <div className="product-rating">
-                <div className="stars-container">
-                  {renderStars(product.starRating)}
-                </div>
-                <span className="rating-text">{product.starRating}</span>
-              </div>
-              
-              <div className="product-reviews">
-                <span className="review-count">{product.numberOfReviews?.toLocaleString() || 0} reviews</span>
-              </div>
+
+              {product.fileName && (
+                <p className="file-info">
+                  📄 {product.fileName} ({product.fileType?.split("/")[1]})
+                </p>
+              )}
             </div>
 
             <div className="product-actions">
@@ -286,6 +260,7 @@ function ProductsPage() {
         <ProductCrudModal
           product={editingProduct}
           shops={shops}
+          storage={storage}
           onClose={() => setShowCrudModal(false)}
           onSave={handleSaveProduct}
         />
@@ -295,16 +270,15 @@ function ProductsPage() {
 }
 
 // CRUD Modal Component
-function ProductCrudModal({ product, shops, onClose, onSave }) {
+function ProductCrudModal({ product, shops, onClose, onSave, storage }) {
   const [formData, setFormData] = useState({
     name: product?.name || '',
     description: product?.description || '',
     platform: product?.platform || 'Amazon',
-    starRating: product?.starRating || 0,
-    numberOfReviews: product?.numberOfReviews || 0,
     category: product?.category || 'Electronics',
     shopId: product?.shopId || '',
-    image: product?.image || ''
+    image: product?.image || '',
+    dataFile: null
   });
 
   const [imagePreview, setImagePreview] = useState(product?.image || '');
@@ -313,7 +287,7 @@ function ProductCrudModal({ product, shops, onClose, onSave }) {
     const { name, value } = e.target;
     setFormData(prev => ({
       ...prev,
-      [name]: name === 'starRating' || name === 'numberOfReviews' ? parseFloat(value) || 0 : value
+      [name]: value
     }));
   };
 
@@ -329,9 +303,40 @@ function ProductCrudModal({ product, shops, onClose, onSave }) {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    onSave(formData);
+
+    try {
+      let fileURL = null;
+      let fileName = null;
+      let fileType = null;
+
+      if (formData.dataFile) {
+        const file = formData.dataFile;
+        const storageRef = ref(storage, `product_files/${file.name}`);
+        await uploadBytes(storageRef, file);
+        fileURL = await getDownloadURL(storageRef);
+        fileName = file.name;
+        fileType = file.type;
+      }
+
+      const productDataToSave = {
+        name: formData.name,
+        description: formData.description,
+        platform: formData.platform,
+        category: formData.category,
+        shopId: formData.shopId,
+        image: formData.image,
+        fileURL,
+        fileName,
+        fileType,
+      };
+
+      onSave(productDataToSave);
+    } catch (error) {
+      console.error("Error uploading file:", error);
+      alert("File upload failed. Please try again.");
+    }
   };
 
   return (
@@ -449,36 +454,20 @@ function ProductCrudModal({ product, shops, onClose, onSave }) {
             />
           </div>
 
-          <div className="form-row">
-            <div className="form-group">
-              <label className="form-label">Star Rating (0-5) *</label>
-              <input
-                type="number"
-                name="starRating"
-                value={formData.starRating}
-                onChange={handleChange}
-                className="form-input"
-                min="0"
-                max="5"
-                step="0.1"
-                required
-                placeholder="4.5"
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Number of Reviews *</label>
-              <input
-                type="number"
-                name="numberOfReviews"
-                value={formData.numberOfReviews}
-                onChange={handleChange}
-                className="form-input"
-                min="0"
-                required
-                placeholder="100"
-              />
-            </div>
+          {/* File Upload Section */}
+          <div className="form-group">
+            <label className="form-label">Upload Data File (CSV or JSON)</label>
+            <input
+              type="file"
+              accept=".csv, application/json"
+              onChange={(e) => setFormData(prev => ({ ...prev, dataFile: e.target.files[0] }))}
+              className="form-input"
+            />
+            {formData.dataFile && (
+              <p className="helper-text">
+                Selected file: <strong>{formData.dataFile.name}</strong>
+              </p>
+            )}
           </div>
 
           <div className="modal-actions">
