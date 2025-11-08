@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { auth } from "../firebase";
 import { signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth";
@@ -16,20 +16,6 @@ function Login() {
   const [resetEmail, setResetEmail] = useState("");
   const [resetSuccess, setResetSuccess] = useState("");
 
-
-  const images = ["/pic1.jpg", "/pic2.jpg", "/pic3.jpg"]; 
-  const [currentImageIndex, setCurrentImageIndex] = useState(0);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setCurrentImageIndex((prevIndex) =>
-        prevIndex === images.length - 1 ? 0 : prevIndex + 1
-      );
-    }, 3000); 
-
-    return () => clearInterval(interval);
-  }, [images.length]);
-
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
     if (error) setError("");
@@ -46,7 +32,7 @@ function Login() {
       if (form.email === "admin@test.com") {
         navigate("/admin-home");
       } else {
-        navigate("/user-home");
+       navigate("/app/home");
       }
     } catch (error) {
       setError(getErrorMessage(error.code));
@@ -96,13 +82,11 @@ function Login() {
         <div className="login-container">
           <div className="brand-header">
             <MessageSquare className="brand-logo-icon" />
-            <span className="brand-title" style={{ color: "white" }}>
-              SENTIVIEW
-            </span>
+            <span className="brand-title">SENTIVIEW</span>
           </div>
 
           <div className="login-form-container">
-            <h1 className="welcome-title">Welcome Back</h1>
+            <p className="welcome-back">Welcome Back</p>
             <p className="welcome-subtitle">
               Enter your email and password to access your account
             </p>
@@ -111,7 +95,7 @@ function Login() {
 
             <form onSubmit={handleLogin} className="login-form-new">
               <div className="form-group">
-                <label className="form-label">Email</label>
+                <label className="form-labels">Email</label>
                 <div className="input-wrapper">
                   <Mail className="input-icon" />
                   <input
@@ -128,7 +112,7 @@ function Login() {
               </div>
 
               <div className="form-group">
-                <label className="form-label">Password</label>
+                <label className="form-labels">Password</label>
                 <div className="input-wrapper">
                   <Lock className="input-icon" />
                   <input
@@ -156,7 +140,7 @@ function Login() {
                 </div>
               </div>
 
-              <div className="form-options">
+             
                 <label className="remember-me">
                   <input
                     type="checkbox"
@@ -173,7 +157,7 @@ function Login() {
                 >
                   Forgot Password?
                 </button>
-              </div>
+              
 
               <button type="submit" className="signin-button" disabled={isLoading}>
                 {isLoading ? "Signing in..." : "Sign in"}
@@ -221,25 +205,14 @@ function Login() {
         </div>
       </div>
 
-      {/* Right Side - Slideshow */}
+      {/* Right Side - Image */}
       <div className="login-right">
-        <div className="illustration-container">
-          <img
-            src={process.env.PUBLIC_URL + images[currentImageIndex]}
-            alt="Illustration"
-            className="illustration-image"
+        <div className="image-container">
+          <img 
+            src={process.env.PUBLIC_URL + "/sentiview.jpg"} 
+            alt="Sentiview" 
+            className="sentiview-image"
           />
-          <div className="illustration-text">
-            Discover What Customers Really Feel
-          </div>
-          <div className="carousel-dots">
-            {images.map((_, index) => (
-              <span
-                key={index}
-                className={`dot ${index === currentImageIndex ? "active" : ""}`}
-              ></span>
-            ))}
-          </div>
         </div>
       </div>
 

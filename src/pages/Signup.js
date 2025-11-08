@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { auth } from "../firebase";
+import { auth, db } from "../firebase"; // ✅ db added
 import { createUserWithEmailAndPassword } from "firebase/auth";
-import { Eye, EyeOff, Check, X } from "lucide-react";
+import { doc, setDoc } from "firebase/firestore"; // ✅ added Firestore
+import { Eye, EyeOff } from "lucide-react";
 import './Signup.css';
 
 function Signup() {
@@ -53,9 +54,9 @@ function Signup() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm({ ...form, [name]: value });
-    
+
     if (error) setError('');
-    
+
     if (name === 'password') {
       setPasswordValidation({
         length: value.length >= 8,
@@ -93,10 +94,25 @@ function Signup() {
     }
 
     try {
-      await createUserWithEmailAndPassword(auth, form.email, form.password);
+      // ✅ Create user in Firebase Auth
+      const userCredential = await createUserWithEmailAndPassword(
+        auth,
+        form.email,
+        form.password
+      );
+
+      // ✅ Save name & email in Firestore
+      await setDoc(doc(db, "users", userCredential.user.uid), {
+        firstName: form.firstName,
+        lastName: form.lastName,
+        email: form.email,
+        createdAt: new Date()
+      });
+
       navigate("/login", { 
         state: { message: "Account created successfully! Please sign in." }
       });
+
     } catch (error) {
       setError(getErrorMessage(error.code));
     } finally {

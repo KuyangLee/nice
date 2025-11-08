@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
-import { auth } from "../../firebase";
+import { auth, db } from "../../firebase";
+import { doc, getDoc } from "firebase/firestore";
 import { 
   MessageSquare, 
   User,
@@ -11,39 +12,47 @@ import {
   Minus,
   BarChart3,
   Star,
-  LogOut
+  LogOut,
+  Hourglass
 } from "lucide-react";
 import './UserHomepage.css';
+import { onAuthStateChanged } from "firebase/auth";
+
 
 function UserHomepage() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('dashboard');
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+const [currentUser, setCurrentUser] = useState(null);
 
-  const [recentAnalyses] = useState([
-    {
-      id: 1,
-      platform: 'Amazon',
-      product: 'Wireless headphone',
-      date: '2025-8-23',
-      sentiment: 'Positive',
-      score: 2.23,
-      reviews: 300
-    },
-    {
-      id: 2,
-      platform: 'Shopee',
-      product: 'Wireless headphone',
-      date: '2025-4-13',
-      sentiment: 'Neutral',
-      score: 0.94,
-      reviews: 267
-    }
-  ]);
+  const [sentimentData, setSentimentData] = useState({
+    Positive: 0,
+    Negative: 0,
+    Neutral: 0,
+    total: 0
+  });
 
-  const handleLogout = () => {
-    setShowLogoutModal(true);
-  };
+  const [recentAnalyses, setRecentAnalyses] = useState([]);
+
+  // ✅ Fetch overall sentiment totals
+ useEffect(() => {
+  fetch("http://localhost:8000/products_summary_users")
+    .then(res => res.json())
+    .then(data => {
+      setSentimentData({
+        Positive: data.summary?.Positive || 0,
+        Negative: data.summary?.Negative || 0,
+        Neutral: data.summary?.Neutral || 0,
+        total: data.summary?.total_reviews || 0
+      });
+
+      setRecentAnalyses(data.products || []);
+    })
+    .catch(err => console.log("Error fetching summary:", err));
+}, []);
+
+
+  const handleLogout = () => setShowLogoutModal(true);
 
   const confirmLogout = async () => {
     try {
@@ -54,11 +63,29 @@ function UserHomepage() {
     }
   };
 
-  const getSentimentClass = (sentiment) => {
-    return sentiment.toLowerCase();
-  };
+useEffect(() => {
+  const unsubscribe = onAuthStateChanged(auth, async (user) => {
+    setCurrentUser(user);
 
-  // Added handler for Upload Data navigation
+    if (user) {
+      const docRef = doc(db, "users", user.uid);
+      const docSnap = await getDoc(docRef);
+
+      if (docSnap.exists()) {
+        setCurrentUser({
+          ...user,
+          firstName: docSnap.data().firstName,
+          lastName: docSnap.data().lastName,
+        });
+      }
+    }
+  });
+
+  return () => unsubscribe();
+}, []);
+
+
+
   const handleUploadClick = () => {
     setActiveTab('upload');
     navigate('/upload-data');
@@ -66,7 +93,6 @@ function UserHomepage() {
 
   return (
     <div className="user-homepage-purple">
-      {/* Top Navigation */}
       <header className="top-nav-purple">
         <div className="nav-left">
           <div className="logo-section-purple">
@@ -113,15 +139,15 @@ function UserHomepage() {
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="main-content-purple">
-        {/* Welcome Section */}
         <div className="welcome-section">
-          <h1 className="welcome-title">Welcome, User</h1>
+          <h1 className="welcome-title">
+  Welcome, {currentUser?.firstName}
+</h1>
+
           <div className="welcome-divider"></div>
         </div>
 
-        {/* Review Overview */}
         <div className="overview-section">
           <h2 className="section-title-purple">Review Overview</h2>
           
@@ -129,7 +155,7 @@ function UserHomepage() {
             <div className="stat-card-purple positive">
               <ThumbsUp className="stat-icon-purple" />
               <div className="stat-content-purple">
-                <div className="stat-number-purple">342</div>
+                <div className="stat-number-purple">{sentimentData.Positive}</div>
                 <div className="stat-label-purple">Positive Reviews</div>
               </div>
             </div>
@@ -137,7 +163,7 @@ function UserHomepage() {
             <div className="stat-card-purple negative">
               <ThumbsDown className="stat-icon-purple" />
               <div className="stat-content-purple">
-                <div className="stat-number-purple">89</div>
+                <div className="stat-number-purple">{sentimentData.Negative}</div>
                 <div className="stat-label-purple">Negative Reviews</div>
               </div>
             </div>
@@ -145,7 +171,7 @@ function UserHomepage() {
             <div className="stat-card-purple neutral">
               <Minus className="stat-icon-purple" />
               <div className="stat-content-purple">
-                <div className="stat-number-purple">156</div>
+                <div className="stat-number-purple">{sentimentData.Neutral}</div>
                 <div className="stat-label-purple">Neutral Reviews</div>
               </div>
             </div>
@@ -153,52 +179,80 @@ function UserHomepage() {
             <div className="stat-card-purple total">
               <BarChart3 className="stat-icon-purple" />
               <div className="stat-content-purple">
-                <div className="stat-number-purple">587</div>
+                <div className="stat-number-purple">{sentimentData.total}</div>
                 <div className="stat-label-purple">Total Analysis</div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Recent Analysis */}
-        <div className="recent-section">
-          <div className="section-header-purple">
-            <h2 className="section-title-purple">Recent Analysis</h2>
-            <button className="view-all-link">View all</button>
+       <div className="recent-section">
+  <div className="section-header-purple">
+    <h2 className="section-title-purple">Recent Analysis</h2>
+    <button className="view-all-link">View all</button>
+  </div>
+
+  <div className="analysis-list-purple">
+  {recentAnalyses.map((analysis) => (
+    <div key={analysis.id} className="analysis-item-purple">
+      <div className="analysis-header-purple">
+        <div className="platform-badge-purple">
+          <span className="platform-icon-small">
+            {analysis.platform?.charAt(0)}
+          </span>
+          <span>{analysis.platform}</span>
+        </div>
+
+        <span className="analysis-date-purple">
+          {analysis.createdAt
+            ? new Date(analysis.createdAt).toISOString().split("T")[0]
+            : "No date"}
+        </span>
+      </div>
+
+      <div className="analysis-content-purple">
+        <h3 className="product-name-purple">{analysis.name || "Unnamed Product"}</h3>
+
+        <div className="analysis-meta-purple">
+          <div
+            className={`sentiment-pill ${
+              analysis.sentiment_label === "positive"
+                ? "positive-pill"
+                : analysis.sentiment_label === "negative"
+                ? "negative-pill"
+                : analysis.sentiment_label === "neutral"
+                ? "neutral-pill"
+                : "pending-pill"
+            }`}
+          >
+            {analysis.sentiment_label === "positive" && <ThumbsUp className="stat-icon-purple1" />}
+            {analysis.sentiment_label === "negative" && <ThumbsDown className="stat-icon-purple1" />}
+            {analysis.sentiment_label === "neutral" && <Minus className="stat-icon-purple1" />}
+            {!analysis.sentiment_label && <Hourglass className="stat-icon-purple" />}
+
+            <span className="pill-text">
+              {analysis.sentiment_label
+                ? `${analysis.sentiment_label.charAt(0).toUpperCase()}${analysis.sentiment_label.slice(1)}`
+                : "Pending"}
+              {analysis.sentiment_value !== null &&
+                ` (${Number(analysis.sentiment_value).toFixed(2)})`}
+            </span>
           </div>
 
-          <div className="analysis-list-purple">
-            {recentAnalyses.map((analysis) => (
-              <div key={analysis.id} className="analysis-item-purple">
-                <div className="analysis-header-purple">
-                  <div className="platform-badge-purple">
-                    <span className="platform-icon-small">{analysis.platform.charAt(0)}</span>
-                    <span>{analysis.platform}</span>
-                  </div>
-                  <span className="analysis-date-purple">{analysis.date}</span>
-                </div>
-
-                <div className="analysis-content-purple">
-                  <h3 className="product-name-purple">{analysis.product}</h3>
-                  <div className="analysis-meta-purple">
-                    <div className={`sentiment-badge-purple ${getSentimentClass(analysis.sentiment)}`}>
-                      <ThumbsUp className="sentiment-icon-small" />
-                      <span>{analysis.sentiment}</span>
-                      <span className="sentiment-score">({analysis.score})</span>
-                    </div>
-                    <div className="reviews-count-purple">
-                      <Star className="star-icon-small" />
-                      <span>{analysis.reviews} reviews</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
+          <div className="reviews-count-purple">
+            <Star className="star-icon-small" />
+            <span>{analysis.total_reviews} reviews</span>
           </div>
         </div>
+      </div>
+    </div>
+  ))}
+</div>
+
+</div>
+
       </main>
 
-      {/* Logout Confirmation Modal */}
       {showLogoutModal && (
         <div className="modal-overlay-purple" onClick={() => setShowLogoutModal(false)}>
           <div className="modal-content-purple" onClick={(e) => e.stopPropagation()}>

@@ -590,3 +590,36 @@
     font-size: 1.5rem;
   }
 }
+
+.sentiment-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.positive-pill {
+  background-color: #d7f8d8;
+  color: #0c8a2b;
+}
+
+.neutral-pill {
+  background-color: #fff5b7;
+  color: #7d6c00;
+}
+
+.negative-pill {
+  background-color: #ffd5d5;
+  color: #b70000;
+}
+
+.pending-pill {
+  background-color: #ececec;
+  color: #555;
+}
+.stat-icon-purple1 {
+  width: 14px;
+  height: 14px;
+}

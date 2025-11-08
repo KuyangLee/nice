@@ -1,0 +1,17 @@
+.compare-page-container {
+  /* Using padding similar to what your main content might have */
+  padding: 2rem;
+}
+
+.compare-page-container h1 {
+  /* Matching the style of other potential titles */
+  font-size: 1.75rem;
+  font-weight: 600;
+  color: #1f2937;
+  margin-bottom: 1rem;
+}
+
+.compare-page-container p {
+  color: #6b7280;
+  font-size: 1rem;
+}

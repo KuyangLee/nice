@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { db } from "../../firebase";
-import { collection, getDocs, query, orderBy } from "firebase/firestore";
+import { collection, getDocs } from "firebase/firestore";
 import {
   Search,
   Filter,
@@ -22,32 +22,51 @@ function ReviewsPage() {
   const [filterSentiment, setFilterSentiment] = useState('all');
   const [filterPlatform, setFilterPlatform] = useState('all');
   const [sortBy, setSortBy] = useState('date');
+  const [overallSentiment, setOverallSentiment] = useState({
+    total_reviews: 0,
+    counts: { Positive: 0, Neutral: 0, Negative: 0 }
+  });
 
   useEffect(() => {
     fetchReviews();
+    fetchOverallSentiment();
   }, []);
 
   useEffect(() => {
     applyFilters();
   }, [searchQuery, filterSentiment, filterPlatform, sortBy, reviews]);
 
+  const fetchOverallSentiment = async () => {
+  try {
+    const response = await fetch("http://localhost:8000/overall_sentiment"); // full URL
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    const data = await response.json();
+    console.log("Overall Sentiment:", data); // para macheck sa console
+    setOverallSentiment(data);
+  } catch (error) {
+    console.error("Error fetching overall sentiment:", error);
+  }
+};
+
+
   const fetchReviews = async () => {
     try {
       setLoading(true);
       const productsRef = collection(db, "products");
       const productsSnapshot = await getDocs(productsRef);
-      
+
       const reviewsData = [];
       productsSnapshot.forEach((doc) => {
         const product = doc.data();
-        // Generate mock reviews from products
-        const numReviews = Math.min(product.numberOfReviews || 5, 10); // Limit to 10 reviews per product
-        
+        const numReviews = Math.min(product.numberOfReviews || 5, 10);
+
         for (let i = 0; i < numReviews; i++) {
-          const sentiment = product.starRating >= 4 ? 'positive' 
-            : product.starRating <= 2 ? 'negative' 
+          const sentiment = product.starRating >= 4 ? 'positive'
+            : product.starRating <= 2 ? 'negative'
             : 'neutral';
-          
+
           reviewsData.push({
             id: `${doc.id}-${i}`,
             productId: doc.id,
@@ -63,10 +82,9 @@ function ReviewsPage() {
         }
       });
 
-      // Sort by date (newest first)
       reviewsData.sort((a, b) => new Date(b.date) - new Date(a.date));
       setReviews(reviewsData);
-      
+
     } catch (error) {
       console.error("Error fetching reviews:", error);
     } finally {
@@ -82,7 +100,7 @@ function ReviewsPage() {
       `Great value for money. Will buy again!`,
       `Perfect! Exactly what I was looking for.`
     ];
-    
+
     const negativeReviews = [
       `Disappointed with the ${productName}. Not as described.`,
       `Poor quality. Would not recommend.`,
@@ -90,7 +108,7 @@ function ReviewsPage() {
       `Not worth it. Quality is terrible.`,
       `Regret buying this. Don't waste your time.`
     ];
-    
+
     const neutralReviews = [
       `It's okay. Nothing special about ${productName}.`,
       `Average product. Does the job.`,
@@ -98,11 +116,11 @@ function ReviewsPage() {
       `Not bad, but not great either.`,
       `Acceptable quality for the price.`
     ];
-    
-    const reviews = sentiment === 'positive' ? positiveReviews 
-      : sentiment === 'negative' ? negativeReviews 
+
+    const reviews = sentiment === 'positive' ? positiveReviews
+      : sentiment === 'negative' ? negativeReviews
       : neutralReviews;
-    
+
     return reviews[Math.floor(Math.random() * reviews.length)];
   };
 
@@ -114,7 +132,6 @@ function ReviewsPage() {
   const applyFilters = () => {
     let filtered = [...reviews];
 
-    // Search filter
     if (searchQuery) {
       filtered = filtered.filter(review =>
         review.productName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -123,17 +140,14 @@ function ReviewsPage() {
       );
     }
 
-    // Sentiment filter
     if (filterSentiment !== 'all') {
       filtered = filtered.filter(review => review.sentiment === filterSentiment);
     }
 
-    // Platform filter
     if (filterPlatform !== 'all') {
       filtered = filtered.filter(review => review.platform === filterPlatform);
     }
 
-    // Sort
     switch (sortBy) {
       case 'date':
         filtered.sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -171,7 +185,7 @@ function ReviewsPage() {
     const now = new Date();
     const diffTime = Math.abs(now - date);
     const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-    
+
     if (diffDays === 0) return 'Today';
     if (diffDays === 1) return 'Yesterday';
     if (diffDays < 7) return `${diffDays} days ago`;
@@ -182,7 +196,7 @@ function ReviewsPage() {
   const renderStars = (rating) => {
     const stars = [];
     const fullStars = Math.floor(rating);
-    
+
     for (let i = 0; i < 5; i++) {
       stars.push(
         <Star
@@ -192,6 +206,11 @@ function ReviewsPage() {
       );
     }
     return stars;
+  };
+
+  const handleRefresh = async () => {
+    await fetchReviews();
+    await fetchOverallSentiment();
   };
 
   if (loading) {
@@ -258,7 +277,7 @@ function ReviewsPage() {
             <option value="rating">Sort by Rating</option>
           </select>
 
-          <button className="refresh-btn" onClick={fetchReviews} title="Refresh">
+          <button className="refresh-btn" onClick={handleRefresh} title="Refresh">
             <RefreshCw className="refresh-icon" />
           </button>
         </div>
@@ -268,25 +287,19 @@ function ReviewsPage() {
       <div className="reviews-stats">
         <div className="stat-item">
           <span className="stat-label">Total Reviews</span>
-          <span className="stat-value">{filteredReviews.length}</span>
+          <span className="stat-value">{overallSentiment.total_reviews}</span>
         </div>
         <div className="stat-item positive">
           <span className="stat-label">Positive</span>
-          <span className="stat-value">
-            {filteredReviews.filter(r => r.sentiment === 'positive').length}
-          </span>
+          <span className="stat-value">{overallSentiment.counts.Positive}</span>
         </div>
         <div className="stat-item negative">
           <span className="stat-label">Negative</span>
-          <span className="stat-value">
-            {filteredReviews.filter(r => r.sentiment === 'negative').length}
-          </span>
+          <span className="stat-value">{overallSentiment.counts.Negative}</span>
         </div>
         <div className="stat-item neutral">
           <span className="stat-label">Neutral</span>
-          <span className="stat-value">
-            {filteredReviews.filter(r => r.sentiment === 'neutral').length}
-          </span>
+          <span className="stat-value">{overallSentiment.counts.Neutral}</span>
         </div>
       </div>
 
