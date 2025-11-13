@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { db } from "../../firebase";
 import { collection, addDoc, Timestamp } from "firebase/firestore";
+import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { 
   Store, 
   Globe, 
@@ -10,43 +11,44 @@ import {
   X,
   AlertCircle
 } from "lucide-react";
-import './AddShop.css';
+import "./AddShop.css";
 
 function AddShopPage() {
   const [formData, setFormData] = useState({
-    platform: '',
-    shopName: '',
-    shopURL: '',
-    shopDescription: ''
+    platform: "",
+    shopName: "",
+    shopURL: "",
+    shopDescription: "",
   });
-
+  const [shopImage, setShopImage] = useState(null);
+  const [imagePreview, setImagePreview] = useState(null);
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [showErrorModal, setShowErrorModal] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState("");
 
-  const platforms = ['Yelp', 'Lazada', 'Amazon', 'Shopee', 'Other'];
+  const platforms = ["Yelp", "Lazada", "Amazon", "Shopee", "Other"];
+
+  const handleImageChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setShopImage(file);
+      setImagePreview(URL.createObjectURL(file));
+    }
+  };
 
   const validateForm = () => {
     const newErrors = {};
 
-    if (!formData.platform) {
-      newErrors.platform = 'Platform is required';
-    }
-
-    if (!formData.shopName.trim()) {
-      newErrors.shopName = 'Shop name is required';
-    }
-
-    if (!formData.shopURL.trim()) {
-      newErrors.shopURL = 'Shop URL is required';
-    }
+    if (!formData.platform) newErrors.platform = "Platform is required";
+    if (!formData.shopName.trim()) newErrors.shopName = "Shop name is required";
+    if (!formData.shopURL.trim()) newErrors.shopURL = "Shop URL is required";
 
     if (!formData.shopDescription.trim()) {
-      newErrors.shopDescription = 'Shop description is required';
+      newErrors.shopDescription = "Shop description is required";
     } else if (formData.shopDescription.trim().length < 10) {
-      newErrors.shopDescription = 'Description must be at least 10 characters';
+      newErrors.shopDescription = "Description must be at least 10 characters";
     }
 
     setErrors(newErrors);
@@ -55,51 +57,57 @@ function AddShopPage() {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [name]: value
+      [name]: value,
     }));
-    
-    // Clear error for this field when user starts typing
+
     if (errors[name]) {
-      setErrors(prev => ({
+      setErrors((prev) => ({
         ...prev,
-        [name]: ''
+        [name]: "",
       }));
     }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-
-    if (!validateForm()) {
-      return;
-    }
+    if (!validateForm()) return;
 
     setIsSubmitting(true);
 
     try {
+      let imageURL = "";
+
+      if (shopImage) {
+        const storage = getStorage();
+        const imageRef = ref(storage, `shopImages/${Date.now()}_${shopImage.name}`);
+        await uploadBytes(imageRef, shopImage);
+        imageURL = await getDownloadURL(imageRef);
+      }
+
       await addDoc(collection(db, "shops"), {
         platform: formData.platform,
         shopName: formData.shopName,
         shopURL: formData.shopURL,
         shopDescription: formData.shopDescription,
+        shopImage: imageURL || "",
         dateAdded: Timestamp.now(),
-        status: 'active'
+        status: "active",
       });
 
       setShowSuccessModal(true);
-      
-      // Reset form
       setFormData({
-        platform: '',
-        shopName: '',
-        shopURL: '',
-        shopDescription: ''
+        platform: "",
+        shopName: "",
+        shopURL: "",
+        shopDescription: "",
       });
+      setShopImage(null);
+      setImagePreview(null);
     } catch (error) {
       console.error("Error adding shop:", error);
-      setErrorMessage(error.message || 'Failed to add shop. Please try again.');
+      setErrorMessage(error.message || "Failed to add shop. Please try again.");
       setShowErrorModal(true);
     } finally {
       setIsSubmitting(false);
@@ -108,11 +116,13 @@ function AddShopPage() {
 
   const handleReset = () => {
     setFormData({
-      platform: '',
-      shopName: '',
-      shopURL: '',
-      shopDescription: ''
+      platform: "",
+      shopName: "",
+      shopURL: "",
+      shopDescription: "",
     });
+    setShopImage(null);
+    setImagePreview(null);
     setErrors({});
   };
 
@@ -123,13 +133,42 @@ function AddShopPage() {
           <Store className="page-icon" />
           <div>
             <h1 className="page-title">Add New Shop</h1>
-            <p className="page-subtitle">Add a new shop to the platform for monitoring and review scraping</p>
+            <p className="page-subtitle">
+              Add a new shop to the platform for monitoring and review scraping
+            </p>
           </div>
         </div>
       </div>
 
       <div className="add-shop-container">
         <form onSubmit={handleSubmit} className="shop-form">
+          
+          {/* Image Upload */}
+          <div className="form-group">
+            <label className="form-label">Shop Image</label>
+            <div className="upload-wrapper">
+              <div className="upload-box">
+                {imagePreview ? (
+                  <img src={imagePreview} alt="Preview" className="image-preview" />
+                ) : (
+                  <div className="upload-placeholder">
+                    <span className="plus-icon">+</span>
+                    <p>Upload Image</p>
+                  </div>
+                )}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageChange}
+                  className="image-input"
+                />
+              </div>
+              <button type="button" className="choose-btn">
+                Choose Image
+              </button>
+            </div>
+          </div>
+
           {/* Platform Selection */}
           <div className="form-group">
             <label className="form-label">
@@ -140,7 +179,7 @@ function AddShopPage() {
               name="platform"
               value={formData.platform}
               onChange={handleInputChange}
-              className={`form-input ${errors.platform ? 'error' : ''}`}
+              className={`form-input ${errors.platform ? "error" : ""}`}
             >
               <option value="">Select a platform</option>
               {platforms.map((platform) => (
@@ -169,7 +208,7 @@ function AddShopPage() {
               value={formData.shopName}
               onChange={handleInputChange}
               placeholder="Enter shop name"
-              className={`form-input ${errors.shopName ? 'error' : ''}`}
+              className={`form-input ${errors.shopName ? "error" : ""}`}
             />
             {errors.shopName && (
               <span className="error-message">
@@ -191,7 +230,7 @@ function AddShopPage() {
               value={formData.shopURL}
               onChange={handleInputChange}
               placeholder="https://example.com/shop"
-              className={`form-input ${errors.shopURL ? 'error' : ''}`}
+              className={`form-input ${errors.shopURL ? "error" : ""}`}
             />
             {errors.shopURL && (
               <span className="error-message">
@@ -213,7 +252,7 @@ function AddShopPage() {
               onChange={handleInputChange}
               placeholder="Enter a brief description of the shop"
               rows="4"
-              className={`form-input form-textarea ${errors.shopDescription ? 'error' : ''}`}
+              className={`form-input form-textarea ${errors.shopDescription ? "error" : ""}`}
             />
             {errors.shopDescription && (
               <span className="error-message">
@@ -226,15 +265,15 @@ function AddShopPage() {
             </span>
           </div>
 
-          {/* Date Added Info */}
+          {/* Date Info */}
           <div className="info-box">
             <Calendar className="info-icon" />
             <div className="info-content">
-              <strong>Date Added:</strong> Will be automatically set to the current date and time when you submit this form.
+              <strong>Date Added:</strong> Automatically set to current date and time.
             </div>
           </div>
 
-          {/* Form Actions */}
+          {/* Actions */}
           <div className="form-actions">
             <button
               type="button"
@@ -251,7 +290,7 @@ function AddShopPage() {
               disabled={isSubmitting}
             >
               <Check className="btn-icon" />
-              {isSubmitting ? 'Adding Shop...' : 'Add Shop'}
+              {isSubmitting ? "Adding Shop..." : "Add Shop"}
             </button>
           </div>
         </form>
@@ -261,18 +300,13 @@ function AddShopPage() {
       {showSuccessModal && (
         <div className="modal-overlay" onClick={() => setShowSuccessModal(false)}>
           <div className="modal-content success" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-icon success">
-              <Check />
-            </div>
+            <div className="modal-icon success"><Check /></div>
             <h2 className="modal-title">Shop Added Successfully!</h2>
             <p className="modal-message">
-              The shop has been added to the platform and is now ready for monitoring.
+              The shop has been added and is now ready for monitoring.
             </p>
             <div className="modal-actions">
-              <button 
-                className="modal-btn confirm full" 
-                onClick={() => setShowSuccessModal(false)}
-              >
+              <button className="modal-btn confirm full" onClick={() => setShowSuccessModal(false)}>
                 Great!
               </button>
             </div>
@@ -284,18 +318,11 @@ function AddShopPage() {
       {showErrorModal && (
         <div className="modal-overlay" onClick={() => setShowErrorModal(false)}>
           <div className="modal-content error" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-icon error">
-              <X />
-            </div>
+            <div className="modal-icon error"><X /></div>
             <h2 className="modal-title">Error Adding Shop</h2>
-            <p className="modal-message">
-              {errorMessage}
-            </p>
+            <p className="modal-message">{errorMessage}</p>
             <div className="modal-actions">
-              <button 
-                className="modal-btn confirm full" 
-                onClick={() => setShowErrorModal(false)}
-              >
+              <button className="modal-btn confirm full" onClick={() => setShowErrorModal(false)}>
                 Try Again
               </button>
             </div>

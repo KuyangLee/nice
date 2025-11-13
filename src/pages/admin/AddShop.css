@@ -1,344 +1,263 @@
 .add-shop-page {
-  padding: 2rem;
-  max-width: 1400px;
-  margin: 0 auto;
+  padding: 30px;
+  font-family: 'Inter', sans-serif;
 }
 
 .page-header {
-  margin-bottom: 2rem;
-}
-
-.header-content {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
+  margin-bottom: 20px;
 }
 
 .page-icon {
-  width: 40px;
-  height: 40px;
-  color: #4f46e5;
-  background: #eef2ff;
-  padding: 8px;
-  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  margin-right: 10px;
+  color: #007bff;
 }
 
 .page-title {
-  font-size: 1.875rem;
-  font-weight: 700;
-  color: #1f2937;
+  font-size: 22px;
+  font-weight: 600;
   margin: 0;
 }
 
 .page-subtitle {
-  font-size: 0.875rem;
-  color: #6b7280;
-  margin: 0.25rem 0 0 0;
+  font-size: 14px;
+  color: #666;
 }
 
 .add-shop-container {
-  background: white;
+  background: #fff;
   border-radius: 12px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-  padding: 2rem;
-  max-width: 800px;
+  padding: 30px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.05);
 }
 
 .shop-form {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: 20px;
 }
 
+/* --- Upload Box --- */
+.upload-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.upload-box {
+  position: relative;
+  width: 220px;
+  height: 220px;
+  border: 2px dashed #cfd8dc;
+  border-radius: 12px;
+  background-color: #fafbfc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 8px;
+  transition: all 0.3s ease;
+}
+
+.upload-box:hover {
+  border-color: #90caf9;
+  background-color: #f5f9ff;
+}
+
+.upload-placeholder {
+  text-align: center;
+  color: #999;
+  font-size: 14px;
+}
+
+.plus-icon {
+  font-size: 36px;
+  color: #90a4ae;
+  line-height: 1;
+}
+
+.image-preview {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+.image-input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choose-btn {
+  background-color: #1e88e5;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.choose-btn:hover {
+  background-color: #1565c0;
+}
+
+/* --- Form elements --- */
 .form-group {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
 }
 
 .form-label {
+  font-weight: 500;
+  margin-bottom: 6px;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  font-weight: 600;
-  color: #374151;
-  font-size: 0.875rem;
-}
-
-.label-icon {
-  width: 16px;
-  height: 16px;
-  color: #6b7280;
+  gap: 6px;
 }
 
 .form-input {
-  padding: 0.75rem;
-  border: 2px solid #e5e7eb;
+  padding: 10px 12px;
+  border: 1.5px solid #ccc;
   border-radius: 8px;
-  font-size: 0.875rem;
-  transition: all 0.2s;
-  font-family: inherit;
+  font-size: 14px;
+  transition: border-color 0.3s;
 }
 
 .form-input:focus {
+  border-color: #1e88e5;
   outline: none;
-  border-color: #4f46e5;
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
-}
-
-.form-input.error {
-  border-color: #ef4444;
-}
-
-.form-input.error:focus {
-  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
 }
 
 .form-textarea {
-  resize: vertical;
-  min-height: 100px;
+  resize: none;
+}
+
+.form-input.error {
+  border-color: #e53935;
 }
 
 .error-message {
+  color: #e53935;
   display: flex;
   align-items: center;
-  gap: 0.375rem;
-  color: #ef4444;
-  font-size: 0.75rem;
-  margin-top: -0.25rem;
-}
-
-.error-icon {
-  width: 14px;
-  height: 14px;
+  gap: 4px;
+  font-size: 13px;
+  margin-top: 4px;
 }
 
 .char-count {
-  font-size: 0.75rem;
-  color: #9ca3af;
   text-align: right;
-  margin-top: -0.25rem;
+  font-size: 12px;
+  color: #999;
+  margin-top: 4px;
 }
 
+/* Info Box */
 .info-box {
   display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  padding: 1rem;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
+  align-items: center;
+  background: #f6f8fa;
+  padding: 10px 12px;
   border-radius: 8px;
+  font-size: 14px;
+  color: #555;
 }
 
 .info-icon {
-  width: 20px;
-  height: 20px;
-  color: #3b82f6;
-  flex-shrink: 0;
-  margin-top: 2px;
+  margin-right: 8px;
+  color: #90a4ae;
 }
 
-.info-content {
-  font-size: 0.875rem;
-  color: #1e40af;
-  line-height: 1.5;
-}
-
+/* Buttons */
 .form-actions {
   display: flex;
-  gap: 1rem;
   justify-content: flex-end;
-  margin-top: 1rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid #e5e7eb;
+  gap: 10px;
 }
 
 .btn-primary,
 .btn-secondary {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.75rem 1.5rem;
-  border-radius: 8px;
-  font-weight: 600;
-  font-size: 0.875rem;
-  cursor: pointer;
-  transition: all 0.2s;
+  gap: 6px;
   border: none;
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.2s;
 }
 
 .btn-primary {
-  background: #4f46e5;
-  color: white;
+  background: #1e88e5;
+  color: #fff;
 }
 
-.btn-primary:hover:not(:disabled) {
-  background: #4338ca;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 6px rgba(79, 70, 229, 0.2);
-}
-
-.btn-primary:disabled {
-  background: #9ca3af;
-  cursor: not-allowed;
+.btn-primary:hover {
+  background: #1565c0;
 }
 
 .btn-secondary {
-  background: white;
-  color: #6b7280;
-  border: 2px solid #e5e7eb;
+  background: #e0e0e0;
+  color: #333;
 }
 
-.btn-secondary:hover:not(:disabled) {
-  border-color: #d1d5db;
-  background: #f9fafb;
+.btn-secondary:hover {
+  background: #ccc;
 }
 
-.btn-secondary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn-icon {
-  width: 18px;
-  height: 18px;
-}
-
-/* Modal Styles */
+/* --- Modals --- */
 .modal-overlay {
   position: fixed;
   top: 0;
   left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+  width: 100%;
+  height: 100%;
+  background: rgba(0,0,0,0.3);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
-  animation: fadeIn 0.2s;
+  z-index: 50;
 }
 
 .modal-content {
-  background: white;
-  border-radius: 16px;
-  padding: 2rem;
-  max-width: 400px;
-  width: 90%;
+  background: #fff;
+  padding: 25px 30px;
+  border-radius: 12px;
+  width: 400px;
   text-align: center;
-  animation: slideUp 0.3s;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.15);
 }
 
 .modal-icon {
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto 1rem;
-}
-
-.modal-icon.success {
-  background: #dcfce7;
-  color: #16a34a;
-}
-
-.modal-icon.error {
-  background: #fee2e2;
-  color: #dc2626;
-}
-
-.modal-icon svg {
-  width: 30px;
-  height: 30px;
+  margin-bottom: 10px;
 }
 
 .modal-title {
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: #1f2937;
-  margin: 0 0 0.5rem 0;
+  font-size: 18px;
+  margin-bottom: 8px;
 }
 
 .modal-message {
-  font-size: 0.875rem;
-  color: #6b7280;
-  line-height: 1.5;
-  margin: 0 0 1.5rem 0;
+  font-size: 14px;
+  color: #666;
+  margin-bottom: 16px;
 }
 
-.modal-actions {
-  display: flex;
-  gap: 0.75rem;
-  justify-content: center;
-}
-
-.modal-btn {
-  padding: 0.75rem 1.5rem;
-  border-radius: 8px;
-  font-weight: 600;
-  font-size: 0.875rem;
-  cursor: pointer;
-  transition: all 0.2s;
+.modal-btn.confirm.full {
+  background: #1e88e5;
+  color: #fff;
   border: none;
+  border-radius: 8px;
+  padding: 10px 16px;
+  cursor: pointer;
 }
 
-.modal-btn.confirm {
-  background: #4f46e5;
-  color: white;
-}
-
-.modal-btn.confirm:hover {
-  background: #4338ca;
-  transform: translateY(-1px);
-}
-
-.modal-btn.full {
-  flex: 1;
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes slideUp {
-  from {
-    transform: translateY(20px);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-/* Responsive Design */
-@media (max-width: 768px) {
-  .add-shop-page {
-    padding: 1rem;
-  }
-
-  .add-shop-container {
-    padding: 1.5rem;
-  }
-
-  .page-title {
-    font-size: 1.5rem;
-  }
-
-  .form-actions {
-    flex-direction: column-reverse;
-  }
-
-  .btn-primary,
-  .btn-secondary {
-    width: 100%;
-    justify-content: center;
-  }
+.modal-btn.confirm.full:hover {
+  background: #1565c0;
 }

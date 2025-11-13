@@ -19,8 +19,8 @@ import ComparePage from "./pages/user/ComparePage";
 import UploadPage from './pages/user/UploadPage';
 import AnalysisHistory from './pages/user/AnalysisHistory';
 
-// --- 1. IMPORT YOUR NEW COMPONENT ---
-// (Make sure the path is correct based on where you saved the file)
+// FIXED: Changed from './components/CompareResultsPage' to './pages/user/CompareResultsPage'
+import CompareResultsPage from './pages/user/CompareResultsPage';
 import ProductDetails from './pages/user/ProductDetails'; 
 
 function App() {
@@ -47,11 +47,10 @@ function App() {
           <Route path="compare" element={<ComparePage/>} />
           <Route path="upload-data" element={<UploadPage />} />
           <Route path="analysis-history" element={<AnalysisHistory />} />
-
-          {/* --- 2. ADD THE NEW ROUTE HERE --- */}
-          {/* This path will match URLs like /app/product/some-product-id */}
+          
+          {/* FIXED: Changed path from "/compare-results" to "compare-results" (removed leading slash) */}
+          <Route path="compare-results" element={<CompareResultsPage />} />
           <Route path="product/:productId" element={<ProductDetails />} />
-
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -1,17 +1,330 @@
-.compare-page-container {
-  /* Using padding similar to what your main content might have */
-  padding: 2rem;
+/* ============================================
+   COMPARE PAGE - WITH PLATFORM HEADER
+   ============================================ */
+
+/* Colorful Platform Header Container */
+.platform-header {
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  position: relative;
+  background-image: 
+    linear-gradient(45deg, rgba(255,255,255,0.1) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255,255,255,0.1) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.1) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.1) 75%);
+  background-size: 20px 20px;
+  background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
 }
 
-.compare-page-container h1 {
-  /* Matching the style of other potential titles */
-  font-size: 1.75rem;
+.platform-product-name {
+  color: white;
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 0;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  line-height: 1.3;
+}
+
+/* Platform-specific Gradient Colors for Header */
+.platform-header.shopee {
+  background-color: #87CEEB;
+  background-image: 
+    linear-gradient(135deg, #87CEEB 0%, #4FC3F7 100%),
+    linear-gradient(45deg, rgba(255,255,255,0.1) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255,255,255,0.1) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.1) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.1) 75%);
+}
+
+.platform-header.lazada {
+  background-color: #B388FF;
+  background-image: 
+    linear-gradient(135deg, #B388FF 0%, #7C4DFF 100%),
+    linear-gradient(45deg, rgba(255,255,255,0.1) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255,255,255,0.1) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.1) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.1) 75%);
+}
+
+.platform-header.amazon {
+  background-color: #FF9800;
+  background-image: 
+    linear-gradient(135deg, #FF9800 0%, #FF6F00 100%),
+    linear-gradient(45deg, rgba(255,255,255,0.1) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255,255,255,0.1) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.1) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.1) 75%);
+}
+
+.platform-header.yelp {
+  background-color: #E91E63;
+  background-image: 
+    linear-gradient(135deg, #E91E63 0%, #C2185B 100%),
+    linear-gradient(45deg, rgba(255,255,255,0.1) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255,255,255,0.1) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.1) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.1) 75%);
+}
+
+.platform-header.steam {
+  background-color: #1E88E5;
+  background-image: 
+    linear-gradient(135deg, #1E88E5 0%, #0D47A1 100%),
+    linear-gradient(45deg, rgba(255,255,255,0.1) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255,255,255,0.1) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.1) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.1) 75%);
+}
+
+.platform-header.default {
+  background-color: #78909C;
+  background-image: 
+    linear-gradient(135deg, #78909C 0%, #546E7A 100%),
+    linear-gradient(45deg, rgba(255,255,255,0.1) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255,255,255,0.1) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.1) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.1) 75%);
+}
+
+/* Platform Badge */
+.platform-badge {
+  display: inline-block;
+  padding: 0.4rem 1rem;
+  border-radius: 6px;
+  font-size: 0.85rem;
   font-weight: 600;
-  color: #1f2937;
-  margin-bottom: 1rem;
+  margin-bottom: 0.75rem;
+  color: white;
+  letter-spacing: 0.3px;
 }
 
-.compare-page-container p {
-  color: #6b7280;
+.platform-badge.shopee {
+  background: linear-gradient(135deg, #4FC3F7 0%, #0288D1 100%);
+}
+
+.platform-badge.lazada {
+  background: linear-gradient(135deg, #7C4DFF 0%, #5E35B1 100%);
+}
+
+.platform-badge.amazon {
+  background: linear-gradient(135deg, #FF6F00 0%, #E65100 100%);
+}
+
+.platform-badge.yelp {
+  background: linear-gradient(135deg, #C2185B 0%, #880E4F 100%);
+}
+
+.platform-badge.steam {
+  background: linear-gradient(135deg, #0D47A1 0%, #01579B 100%);
+}
+
+.platform-badge.default {
+  background: linear-gradient(135deg, #546E7A 0%, #37474F 100%);
+}
+
+/* Selection Indicator */
+.selection-indicator {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: #667eea;
+  color: white;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  animation: checkmarkPop 0.3s ease;
+}
+
+@keyframes checkmarkPop {
+  0% {
+    transform: scale(0);
+  }
+  50% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Product Card Enhancement */
+.product-card-purple.selected {
+  border-color: #667eea;
+  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.3);
+  transform: translateY(-4px);
+}
+
+/* Header Section */
+.compare-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 2rem;
+  padding: 1.5rem;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.compare-subtitle {
+  color: #666;
+  margin-top: 0.5rem;
+  font-size: 0.95rem;
+}
+
+.selected-count {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  padding: 0.75rem 1.5rem;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 1.1rem;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .platform-header {
+    padding: 2rem 1rem;
+  }
+
+  .platform-product-name {
+    font-size: 1.25rem;
+  }
+
+  .compare-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .selected-count {
+    align-self: stretch;
+    text-align: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .platform-product-name {
+    font-size: 1.1rem;
+  }
+
+  .platform-badge {
+    font-size: 0.75rem;
+    padding: 0.35rem 0.85rem;
+  }
+}
+
+/* Add these styles to your existing ComparePage.css */
+
+.compare-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 2rem;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.compare-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.selected-count {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  padding: 0.75rem 1.5rem;
+  border-radius: 8px;
+  font-weight: 600;
   font-size: 1rem;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.compare-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.5rem;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 6px rgba(102, 126, 234, 0.4);
+}
+
+.compare-button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 12px rgba(102, 126, 234, 0.5);
+}
+
+.compare-button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.compare-button:disabled {
+  background: #ccc;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.product-card-purple.selected {
+  border: 3px solid #667eea;
+  box-shadow: 0 8px 16px rgba(102, 126, 234, 0.3);
+  transform: translateY(-5px);
+}
+
+.selection-indicator {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: #667eea;
+  color: white;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  z-index: 10;
+}
+
+.product-card-purple {
+  position: relative;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.product-card-purple:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+}
+
+@media (max-width: 768px) {
+  .compare-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .compare-actions {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .compare-button,
+  .selected-count {
+    width: 100%;
+    justify-content: center;
+  }
 }
