@@ -1,12 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
 import { auth } from '../firebase';
 import {
   MessageSquare,
   User,
-  Settings,
   LogOut,
+  LayoutDashboard,
+  Package,
+  GitCompare,
+  Upload,
+  Menu
 } from 'lucide-react';
 import './navbar.css';
 
@@ -14,8 +18,15 @@ function Navbar() {
   const navigate = useNavigate();
   const location = useLocation();
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const handleLogout = () => {
+    setShowProfileDropdown(!showProfileDropdown);
+  };
+
+  const handleSignOut = () => {
+    setShowProfileDropdown(false);
     setShowLogoutModal(true);
   };
 
@@ -30,88 +41,158 @@ function Navbar() {
 
   const isActive = (path) => location.pathname === path;
 
+  // Navigation items - removed Home, renamed Dashboard to My Activity
+  const menuItems = [
+    { path: '/app/browse-products', label: 'BROWSE PRODUCT', icon: Package },
+    { path: '/app/compare', label: 'COMPARE', icon: GitCompare },
+    { path: '/app/dashboard', label: 'MY ACTIVITY', icon: LayoutDashboard },
+    { path: '/app/upload-data', label: 'UPLOAD DATA', icon: Upload },
+  ];
+
+  const handleMenuItemClick = (path) => {
+    navigate(path);
+    setIsMenuOpen(false);
+  };
+
+  const handleLogoClick = () => {
+    navigate('/app/home');
+    setIsMenuOpen(false);
+  };
+
+  const toggleMenu = () => {
+    setIsMenuOpen(!isMenuOpen);
+  };
+
+  // Close menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (isMenuOpen && !event.target.closest('.menu-drawer') && !event.target.closest('.menu-toggle-btn')) {
+        setIsMenuOpen(false);
+      }
+      if (showProfileDropdown && !event.target.closest('.nav-right-section')) {
+        setShowProfileDropdown(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isMenuOpen, showProfileDropdown]);
+
   return (
     <>
-      <header className="top-nav-purple">
-        <div className="nav-left">
-          <div className="logo-section-purple">
-            <MessageSquare className="logo-icon-purple" />
-            <span className="logo-text-purple">SENTIVIEW</span>
+      {/* Main Navigation Bar */}
+      <nav className="modern-navbar">
+        {/* Left Section - Logo (clickable, goes to home) */}
+        <div className="nav-left-section">
+          {/* Mobile Menu Toggle Button - Only visible on mobile */}
+          <button 
+            className="menu-toggle-btn" 
+            onClick={toggleMenu}
+            aria-label="Toggle menu"
+          >
+            <Menu className="menu-icon" />
+          </button>
+
+          {/* Logo - Clickable, navigates to landing page */}
+          <div className="logo-container" onClick={handleLogoClick}>
+            <MessageSquare className="logo-icon-modern" />
+            <span className="logo-text-modern">SENTIVIEW</span>
           </div>
         </div>
 
-        <nav className="nav-tabs-purple">
-          {/* 1. NEW HOME BUTTON */}
-          <button 
-            className={`nav-tab ${isActive('/app/home') ? 'active' : ''}`}
-            onClick={() => navigate('/app/home')}
-          >
-            Home
-          </button>
-
-          {/* 2. CORRECTED DASHBOARD BUTTON */}
-          <button 
-            className={`nav-tab ${isActive('/app/dashboard') ? 'active' : ''}`}
-            onClick={() => navigate('/app/dashboard')}
-          >
-            Dashboard
-          </button>
-
-          <button 
-            className={`nav-tab ${isActive('/app/browse-products') ? 'active' : ''}`}
-            onClick={() => navigate('/app/browse-products')}
-          >
-            Browse Product
-          </button>
-
-          <button 
-            className={`nav-tab ${isActive('/app/compare') ? 'active' : ''}`}
-            onClick={() => navigate('/app/compare')}
-          >
-            Compare
-          </button>
-
-          <button 
-            className={`nav-tab ${isActive('/app/upload-data') ? 'active' : ''}`}
-            onClick={() => navigate('/app/upload-data')}
-          >
-            Upload Data
-          </button>
-          <button 
-            className={`nav-tab ${isActive('/app/analysis-history') ? 'active' : ''}`}
-            onClick={() => navigate('/app/analysis-history')}
-          >
-            Analysis History
-          </button>
-        </nav>
-
-        <div className="nav-right">
-          <button className="settings-btn-purple">
-            <Settings className="settings-icon" />
-            Settings
-          </button>
-          <button className="profile-btn-purple" onClick={handleLogout}>
-            <User className="profile-icon" />
-          </button>
+        {/* Center Section - Navigation Items (Desktop Only) */}
+        <div className="nav-center-section">
+          {menuItems.map((item) => {
+            return (
+              <button
+                key={item.path}
+                className={`nav-item ${isActive(item.path) ? 'active' : ''}`}
+                onClick={() => navigate(item.path)}
+              >
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </div>
-      </header>
 
-      {/* Logout Modal remains the same... */}
+        {/* Right Section - Profile Button */}
+        <div className="nav-right-section">
+          <button 
+            className="profile-btn-modern" 
+            onClick={handleLogout}
+            aria-label="Profile menu"
+          >
+            <User className="profile-icon-modern" />
+          </button>
+
+          {/* Profile Dropdown */}
+          {showProfileDropdown && (
+            <div className="profile-dropdown active">
+              <button 
+                className="profile-dropdown-item"
+                onClick={handleSignOut}
+              >
+                <LogOut />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </nav>
+
+      {/* Menu Drawer Overlay (Mobile Only) */}
+      <div 
+        className={`menu-drawer-overlay ${isMenuOpen ? 'active' : ''}`}
+        onClick={() => setIsMenuOpen(false)}
+      />
+
+      {/* Menu Drawer (Mobile Only) */}
+      <div className={`menu-drawer ${isMenuOpen ? 'active' : ''}`}>
+        <div className="menu-items">
+          {menuItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.path}
+                className={`menu-item ${isActive(item.path) ? 'active' : ''}`}
+                onClick={() => handleMenuItemClick(item.path)}
+              >
+                <Icon className="menu-item-icon" />
+                <span className="menu-item-label">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Logout Modal */}
       {showLogoutModal && (
-        <div className="modal-overlay-purple" onClick={() => setShowLogoutModal(false)}>
-          <div className="modal-content-purple" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-icon-purple">
+        <div 
+          className="logout-modal-overlay" 
+          onClick={() => setShowLogoutModal(false)}
+        >
+          <div 
+            className="logout-modal-content" 
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="logout-modal-icon">
               <LogOut />
             </div>
-            <h2 className="modal-title-purple">Confirm Logout</h2>
-            <p className="modal-message-purple">
-              Are you sure you want to logout?
+            <h2 className="logout-modal-title">Confirm Logout</h2>
+            <p className="logout-modal-message">
+              Are you sure you want to logout from your account?
             </p>
-            <div className="modal-actions-purple">
-              <button className="modal-btn-purple cancel" onClick={() => setShowLogoutModal(false)}>
+            <div className="logout-modal-actions">
+              <button 
+                className="logout-modal-btn cancel" 
+                onClick={() => setShowLogoutModal(false)}
+              >
                 Cancel
               </button>
-              <button className="modal-btn-purple confirm" onClick={confirmLogout}>
+              <button 
+                className="logout-modal-btn confirm" 
+                onClick={confirmLogout}
+              >
                 Yes, Logout
               </button>
             </div>

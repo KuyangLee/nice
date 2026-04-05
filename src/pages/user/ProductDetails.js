@@ -8,11 +8,23 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
-import { Star, User, ChevronLeft } from "lucide-react";
+import { Star, User, ChevronLeft, TrendingUp, MessageSquare, ChevronRight, ChevronLeft as ChevronLeftIcon } from "lucide-react";
 import { db } from "../../firebase";
 import { doc, getDoc, collection, getDocs } from "firebase/firestore";
 import "./ProductDetails.css";
-import "./Dashboard.css";
+
+import { Bar } from "react-chartjs-2";
+import {
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  BarElement,
+  Title,
+  Tooltip as ChartTooltip,
+  Legend as ChartLegend,
+} from "chart.js";
+
+ChartJS.register(CategoryScale, LinearScale, BarElement, Title, ChartTooltip, ChartLegend);
 
 import { Bar } from "react-chartjs-2";
 import {
@@ -37,6 +49,10 @@ function ProductDetails() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Image gallery states
+  const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const [productImages, setProductImages] = useState([]);
+
   // Sentiment States
   const [loadingSentiment, setLoadingSentiment] = useState(true);
   const [sentimentData, setSentimentData] = useState([]);
@@ -58,11 +74,19 @@ function ProductDetails() {
   const [loadingDetailedReviews, setLoadingDetailedReviews] = useState(false);
   const [selectedSentimentFilter, setSelectedSentimentFilter] = useState('all');
   const [selectedAspectFilter, setSelectedAspectFilter] = useState('all');
+  const [showStarButtons, setShowStarButtons] = useState(false);
+  const [selectedStarRating, setSelectedStarRating] = useState('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const reviewsPerPage = 10;
 
   // ─── Helpers ─────────────────────────
   const renderStars = (rating = 0) =>
     Array.from({ length: 5 }, (_, i) => (
-      <Star key={i} className={`star-icon ${i < Math.floor(rating) ? "filled" : "empty"}`} />
+      <Star 
+        key={i} 
+        className={`star-iconies ${i < Math.floor(rating) ? "filledies" : ""}`}
+        size={20}
+      />
     ));
 
   // Get available aspects from aspectChartData (Key Features)
@@ -85,13 +109,12 @@ function ProductDetails() {
     return map;
   }, [products]);
   
-  // Remove duplicates based on review text and filter to 10 unique reviews
+  // Remove duplicates based on review text and filter by star rating
   const uniqueReviews = useMemo(() => {
     const seen = new Set();
     const unique = [];
     
     for (const review of detailedReviews) {
-      // Create a unique key based on review text (trim and lowercase for comparison)
       const key = review.text.trim().toLowerCase();
       
       if (!seen.has(key)) {
@@ -100,19 +123,43 @@ function ProductDetails() {
       }
     }
     
-    return unique.slice(0, 10); // Limit to 10 unique reviews
-  }, [detailedReviews]);
+    let filtered = unique;
+    if (selectedStarRating !== 'all') {
+      const targetRating = parseInt(selectedStarRating);
+      filtered = unique.filter(review => Math.floor(review.rating) === targetRating);
+    }
+    
+    return filtered;
+  }, [detailedReviews, selectedStarRating]);
+
+  // Paginated reviews
+const paginatedReviews = useMemo(() => {
+  const startIndex = (currentPage - 1) * reviewsPerPage;
+  const endIndex = startIndex + reviewsPerPage;
+  return uniqueReviews.slice(startIndex, endIndex);
+}, [uniqueReviews, currentPage, reviewsPerPage]);
+
+const totalPages = Math.ceil(uniqueReviews.length / reviewsPerPage);
   
   const currentKeywords = keywordFilter === "positive" ? positiveKeywords : negativeKeywords;
+
+  // Image navigation handlers
+  const handlePrevImage = () => {
+    setCurrentImageIndex((prev) => (prev === 0 ? productImages.length - 1 : prev - 1));
+  };
+
+  const handleNextImage = () => {
+    setCurrentImageIndex((prev) => (prev === productImages.length - 1 ? 0 : prev + 1));
+  };
 
   // ─── Fetch Reviews with New API ─────────────────────────
   useEffect(() => {
     if (!product?.name) return;
 
     const fetchReviews = async () => {
+      setCurrentPage(1); // Reset to first page on filter change
       setLoadingDetailedReviews(true);
       try {
-        // Build query params
         const params = new URLSearchParams();
         params.append('name', product.name);
         
@@ -215,6 +262,10 @@ function ProductDetails() {
         if (!productSnap.exists()) throw new Error("Product not found");
 
         const productData = { id: productSnap.id, ...productSnap.data() };
+
+        // Initialize product images
+        const images = productData.images || [productData.image];
+        setProductImages(images.filter(img => img));
 
         let starRating = 0;
         let numberOfReviews = 0;
@@ -341,337 +392,467 @@ function ProductDetails() {
   }
 
   return (
-    <div className="product-details-page-purple">
-      <div className="product-details-container-purple">
-        <button className="back-button-purple" onClick={() => navigate(-1)}>
-          <ChevronLeft /> Back to Products
-        </button>
+    <div className="page-wrapperies">
+      {/* Product Overview Section */}
+      <div className="product-overviewies">
+        <div className="overview-containeries">
+          <div className="overview-accenties"></div>
+          <button className="back-btnies" onClick={() => navigate(-1)}>
+            <ChevronLeft size={20} /> Back to Products
+          </button>
 
-        <div className="modal-content-products">
-          {/* Product Info + Shop Info */}
-          <div className="product-details-section">
-            <div className="modal-image-section-purple">
+          {/* Product Images */}
+          <div className="product-imageries">
+            <div className="main-image-containeries">
+              {productImages.length > 1 && (
+                <>
+                  <button 
+                    className="image-nav-btnies prev-btnies"
+                    onClick={handlePrevImage}
+                    disabled={productImages.length <= 1}
+                  >
+                    <ChevronLeftIcon size={20} />
+                  </button>
+                  <button 
+                    className="image-nav-btnies next-btnies"
+                    onClick={handleNextImage}
+                    disabled={productImages.length <= 1}
+                  >
+                    <ChevronRight size={20} />
+                  </button>
+                </>
+              )}
               <img
-                src={product.image || "https://via.placeholder.com/400"}
+                src={productImages[currentImageIndex] || "https://via.placeholder.com/400"}
                 alt={product.name}
-                className="modal-product-image-purple"
               />
-            </div>
-
-            <div className="product-info-shop-wrapper-purple">
-              <div className="modal-info-section-purple">
-                <h2>{product.name}</h2>
-                <div className="modal-badges-purple">
-                  {product.category && <span className="modal-category-badge-purple">{product.category}</span>}
-                  <span className="modal-platform-badge-purple">{product.platform}</span>
-                </div>
-                <div className="product-rating-purple">
-                  <span className="rating-text-purple">{product.starRating}</span>
-                  <div className="stars-container-purple">{renderStars(product.starRating)}</div>
-                  <span className="review-count-purple">
-                    {(product.numberOfReviews || 0).toLocaleString()} reviews
-                  </span>
-                </div>
-                <h3>Product Description</h3>
-                <p>{product.description || "No description available."}</p>
-              </div>
-
-              {shop && (
-                <div className="product-shop-box-purple">
-                  <h3>Sold by:</h3>
-                  <div className="product-shop-details-purple">
-                    {shop.shopImage && <img className="shop-logo-purple" src={shop.shopImage} alt={shop.shopName} />}
-                    <div>
-                      <h4>{shop.shopName}</h4>
-                      <span>Products: {shop.productCount}</span>
-                      <div class="button-container">
-                      <a href={shop.shopURL} target="_blank" rel="noopener noreferrer" className="visit-shop-btn-purple">
-                        Visit Shop
-                      </a>
-                      </div>
-                      <div className="product-rating-purple">
-                      <div className="stars-container-purple">{renderStars(shop.averageRating)}</div>
-                      <span className="rating-text-purple">{shop.averageRating.toFixed(1)}</span>
-                      </div>
-                    </div>
-                  </div>
+              {productImages.length > 1 && (
+                <div className="image-counteries">
+                  <span>{currentImageIndex + 1}</span> / {productImages.length}
                 </div>
               )}
             </div>
-          </div>
 
-        
-          {/* Charts Section */}
-          <div className="charts-wrapper">
-            <div className="sentiment-chart-container">
-              <h4>General Sentiment Summary</h4>
-              <p className="italic">"At a glance, what do people think"</p>
-              {loadingSentiment ? (
-                <p>⏳ Analyzing sentiment...</p>
-              ) : sentimentError ? (
-                <p>{sentimentError}</p>
-              ) : sentimentData.length === 0 ? (
-                <p>⚠️ No sentiment data available.</p>
-              ) : (
-                <ResponsiveContainer width="100%" height={300}>
-                  <PieChart>
-                    <Pie
-                      data={sentimentData}
-                      dataKey="value"
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={80}
-                      outerRadius={120}
-                      startAngle={90}
-                      endAngle={450}
-                    >
-                      {sentimentData.map((entry, index) => (
-                        <Cell key={index} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip formatter={(value, name) => [`${value} Reviews`, name]} />
-                    <Legend layout="horizontal" align="center" verticalAlign="bottom" formatter={(value) => value} />
-                  </PieChart>
-                </ResponsiveContainer>
-
-              
-              )}
-            </div>
-
-            <div className="aspect-chart-container">
-              <h4>Sentiment by Key Features (Aspects)</h4>
-              <p className="italic">"Tells you *WHY* people like or dislike the product."</p>
-
-              {aspectChartData.length === 0 ? (
-                <p>⚠️ No aspect sentiment data available.</p>
-              ) : (
-                (() => {
-                  const labels = aspectChartData.map((a) => a.aspect);
-                  const positives = aspectChartData.map((a) => a.positive);
-                  const neutrals = aspectChartData.map((a) => a.neutral);
-                  const negatives = aspectChartData.map((a) => a.negative);
-
-                  const data = {
-                    labels,
-                    datasets: [
-                      { label: "Positive", data: positives, backgroundColor: "#00b050", barThickness: 40 },
-                      { label: "Neutral", data: neutrals, backgroundColor: "#ffd966", barThickness: 40 },
-                      { label: "Negative", data: negatives, backgroundColor: "#c00000", barThickness: 40 },
-                    ],
-                  };
-
-                  const options = {
-                    indexAxis: "y",
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                      legend: { position: "bottom" },
-                    },
-                    scales: {
-                      x: {
-                        stacked: true,
-                        title: { display: true, text: "Number of Mentions" },
-                      },
-                      y: { stacked: true },
-                    },
-                  };
-
-                  return (
-                    <div className="chart-inner">
-                      <Bar data={data} options={options} />
-                    </div>
-                  );
-                })()
-              )}
-            </div>
-          </div>
-
-          {/* Keywords Section */}
-          <div className="keywords-section-purple">
-            <div className="keywords-header">
-              <div>
-                <h4>Common Topics & Keywords</h4>
-                <p className="keywords-subtitle">"What words do people use in their reviews?"</p>
-              </div>
-              <select 
-                className="keywords-filter"
-                value={keywordFilter}
-                onChange={(e) => setKeywordFilter(e.target.value)}
-              >
-                <option value="positive">Positive Keywords</option>
-                <option value="negative">Negative Keywords</option>
-              </select>
-            </div>
-
-            <div className="keywords-display-box">
-              {loadingKeywords ? (
-                <div className="keywords-loading">
-                  <div className="spinner-small"></div>
-                  <p>Analyzing keywords...</p>
-                </div>
-              ) : currentKeywords.length === 0 ? (
-                <p className="no-keywords">
-                  {keywordFilter === "positive" 
-                    ? "⚠️ No positive keywords found" 
-                    : "✅ No negative keywords found"}
-                </p>
-              ) : (
-                <div className={`keywords-cloud ${keywordFilter}`}>
-                  {currentKeywords.map((kw, idx) => (
-                    <span
+            {/* Thumbnails */}
+            {productImages.length > 1 && (
+              <div className="thumbnail-galleryies">
+                <div className="thumbnail-wrapperies">
+                  {productImages.map((img, idx) => (
+                    <div
                       key={idx}
-                      className="keyword-badge"
-                      style={{
-                        fontSize: `${Math.max(16, Math.min(48, kw.count * 3))}px`,
-                        opacity: 0.7 + (kw.count / (currentKeywords[0]?.count || 1)) * 0.3,
-                      }}
+                      className={`thumbnail-itemies ${idx === currentImageIndex ? "activies" : ""}`}
+                      onClick={() => setCurrentImageIndex(idx)}
                     >
-                      {kw.text}
-                    </span>
+                      <img src={img} alt={`${product.name} ${idx + 1}`} />
+                    </div>
                   ))}
                 </div>
-              )}
-            </div>
-          </div>
-
-          {/* Sentiment by Star Rating */}
-          <div className="star-rating-sentiment-container">
-            <h4>Sentiment by Star Rating</h4>
-            <p className="italic">"See how star ratings match the review text. Helps spot sarcasm."</p>
-            
-            {loadingStarRating ? (
-              <div className="chart-loading">
-                <div className="spinner-small"></div>
-                <p>Loading star rating analysis...</p>
               </div>
-            ) : starRatingData.length === 0 ? (
-              <p>⚠️ No star rating data available.</p>
-            ) : (
-              (() => {
-                const labels = starRatingData.map(d => d.star);
-                const positiveData = starRatingData.map(d => d.positive);
-                const neutralData = starRatingData.map(d => d.neutral);
-                const negativeData = starRatingData.map(d => d.negative);
-
-                const chartData = {
-                  labels: labels.map(star => `${star} Star${star > 1 ? 's' : ''}`),
-                  datasets: [
-                    {
-                      label: 'Positive',
-                      data: positiveData,
-                      backgroundColor: '#10b981',
-                      borderColor: '#10b981',
-                      borderWidth: 1,
-                    },
-                    {
-                      label: 'Neutral',
-                      data: neutralData,
-                      backgroundColor: '#fbbf24',
-                      borderColor: '#fbbf24',
-                      borderWidth: 1,
-                    },
-                    {
-                      label: 'Negative',
-                      data: negativeData,
-                      backgroundColor: '#ef4444',
-                      borderColor: '#ef4444',
-                      borderWidth: 1,
-                    },
-                  ],
-                };
-
-                const chartOptions = {
-                  responsive: true,
-                  maintainAspectRatio: false,
-                  plugins: {
-                    legend: {
-                      position: 'bottom',
-                      labels: {
-                        usePointStyle: true,
-                        padding: 15,
-                      },
-                    },
-                    tooltip: {
-                      callbacks: {
-                        label: function(context) {
-                          const label = context.dataset.label || '';
-                          const value = context.parsed.y || 0;
-                          const total = positiveData[context.dataIndex] + 
-                                       neutralData[context.dataIndex] + 
-                                       negativeData[context.dataIndex];
-                          const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
-                          return `${label}: ${value} (${percentage}%)`;
-                        }
-                      }
-                    }
-                  },
-                  scales: {
-                    x: {
-                      stacked: false,
-                      grid: {
-                        display: false,
-                      },
-                      ticks: {
-                        font: {
-                          size: 11,
-                        },
-                      },
-                    },
-                    y: {
-                      stacked: false,
-                      beginAtZero: true,
-                      title: {
-                        display: true,
-                        text: 'Number of Reviews',
-                        font: {
-                          size: 12,
-                          weight: 'bold',
-                        },
-                      },
-                      grid: {
-                        color: '#e5e7eb',
-                      },
-                    },
-                  },
-                };
-
-                return (
-                  <div style={{ height: '400px', padding: '1rem' }}>
-                    <Bar data={chartData} options={chartOptions} />
-                  </div>
-                );
-              })()
             )}
           </div>
 
-          {/* Detailed Reviews Section */}
-          <div className="reviews-section-purple">
-            <h3>Detailed Reviews</h3>
-            <p className="italic" style={{ marginBottom: '1.5rem', color: '#666' }}>
-              Reviews from customers with sentiment analysis and aspect tagging
-            </p>
-            
-            {/* Filter Controls - Button Style */}
-            <div className="review-filters-buttons" style={{ marginBottom: '1.5rem' }}>
-              {/* Sentiment Filter Buttons */}
-              <div style={{ marginBottom: '1rem' }}>
-                <div style={{ 
-                  display: 'flex', 
-                  gap: '0.5rem', 
-                  flexWrap: 'wrap'
-                }}>
+          {/* Product Info */}
+          <div className="product-infories">
+            <div className="badges-containeries">
+              <span className="platform-badgies">
+                {product.platform}
+              </span>
+              {product.category && (
+                <span className="category-tagies">{product.category}</span>
+              )}
+            </div>
+
+            <h1 className="product-titleies">{product.name}</h1>
+
+            <div className="rating-containeries">
+              <div className="rating-scorees">
+                <span className="score-numberies">{product.starRating.toFixed(1)}</span>
+                <div className="stars-wrapperies">
+                  {renderStars(product.starRating)}
+                </div>
+              </div>
+              <div className="reviews-counties">
+                <MessageSquare size={18} />
+                <span>{(product.numberOfReviews || 0).toLocaleString()} reviews</span>
+              </div>
+            </div>
+
+            <div className="description-boxies">
+              <h3>Product Description</h3>
+              <p>{product.description || "No description available."}</p>
+            </div>
+
+            {shop && (
+  <div className="shop-cardies">
+    <div className="shop-headeries">
+      <div className="shop-logoes">
+        {shop.shopImage ? (
+          <img src={shop.shopImage} alt={shop.shopName} />
+        ) : (
+          <span>🏪</span>
+        )}
+      </div>
+      <div className="shop-detailies">
+        {/* ✅ Shop name now clickable - opens shop URL */}
+        <a 
+          href={shop.shopURL} 
+          target="_blank" 
+          rel="noopener noreferrer"
+          style={{
+            textDecoration: 'none',
+            color: '#00ADB5',
+            cursor: 'pointer',
+            transition: 'color 0.3s ease'
+          }}
+          onMouseEnter={(e) => e.target.style.color = '#EEEEEE'}
+          onMouseLeave={(e) => e.target.style.color = '#00ADB5'}
+        >
+          <h4 style={{ margin: 0 }}>{shop.shopName}</h4>
+        </a>
+        <div className="shop-statsies">
+          <span>{shop.productCount} Products</span>
+          <span>•</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+            {renderStars(shop.averageRating)}
+            <span>{shop.averageRating.toFixed(1)}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    {/* ✅ Changed to product URL instead of shop URL */}
+    <a 
+      href={product.productURL || '#'} 
+      target="_blank" 
+      rel="noopener noreferrer" 
+      className="visit-shop-btnies"
+      style={{
+        pointerEvents: product.productURL ? 'auto' : 'none',
+        opacity: product.productURL ? 1 : 0.5
+      }}
+    >
+      View Product <ChevronRight size={18} />
+    </a>
+  </div>
+)}
+          </div>
+        </div>
+      </div>
+
+      {/* Analytics Section */}
+      <div className="analytics-sectionies">
+        <div className="analytics-inneries">
+          <div className="section-headeries">
+            <TrendingUp size={32} />
+            <h2>Analytics & Insights</h2>
+          </div>
+
+          <div className="analytics-gridies">
+            {/* First Row - Donut and Rating */}
+            <div className="chart-rowies">
+              {/* Donut Chart */}
+              <div className="chart-cardies donut-cardies">
+                <div className="chart-headeries">
+                  <div>
+                    <h3>General Sentiment Summary</h3>
+                    <p className="chart-subtitleies">"At a glance, what do people think"</p>
+                  </div>
+                </div>
+                <div className="chart-bodies donut-bodies">
+                  {loadingSentiment ? (
+                    <p>⏳ Analyzing sentiment...</p>
+                  ) : sentimentError ? (
+                    <p>{sentimentError}</p>
+                  ) : sentimentData.length === 0 ? (
+                    <p>⚠️ No sentiment data available.</p>
+                  ) : (
+                    <>
+                      <ResponsiveContainer width="100%" height={280}>
+                        <PieChart>
+                          <Pie
+                            data={sentimentData}
+                            dataKey="value"
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={70}
+                            outerRadius={110}
+                            startAngle={90}
+                            endAngle={450}
+                          >
+                            {sentimentData.map((entry, index) => (
+                              <Cell key={index} fill={entry.color} />
+                            ))}
+                          </Pie>
+                          <Tooltip formatter={(value, name) => [`${value} Reviews`, name]} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                      <div className="legend-containeries">
+                        {sentimentData.map((item, idx) => (
+                          <div key={idx} className="legend-itemies">
+                            <div className="legend-doties" style={{ backgroundColor: item.color }}></div>
+                            <div className="legend-texties">
+                              <strong>{item.name}</strong>
+                              <span className="legend-percenties">{item.percent}%</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Star Rating Sentiment */}
+              <div className="chart-cardies rating-cardies">
+                <div className="chart-headeries">
+                  <div>
+                    <h3>Sentiment by Star Rating</h3>
+                    <p className="chart-subtitleies">"See how star ratings match the review text"</p>
+                  </div>
+                </div>
+                <div className="chart-bodies">
+                  {loadingStarRating ? (
+                    <p>⏳ Loading star rating analysis...</p>
+                  ) : starRatingData.length === 0 ? (
+                    <p>⚠️ No star rating data available.</p>
+                  ) : (
+                    (() => {
+                      const labels = starRatingData.map(d => d.star);
+                      const positiveData = starRatingData.map(d => d.positive);
+                      const neutralData = starRatingData.map(d => d.neutral);
+                      const negativeData = starRatingData.map(d => d.negative);
+
+                      const chartData = {
+                        labels: labels.map(star => `${star}★`),
+                        datasets: [
+                          {
+                            label: 'Positive',
+                            data: positiveData,
+                            backgroundColor: '#10b981',
+                            borderRadius: 6,
+                          },
+                          {
+                            label: 'Neutral',
+                            data: neutralData,
+                            backgroundColor: '#fbbf24',
+                            borderRadius: 6,
+                          },
+                          {
+                            label: 'Negative',
+                            data: negativeData,
+                            backgroundColor: '#ef4444',
+                            borderRadius: 6,
+                          },
+                        ],
+                      };
+
+                      const chartOptions = {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                          legend: {
+                            position: 'bottom',
+                            labels: {
+                              color: '#EEEEEE',
+                              usePointStyle: true,
+                              padding: 15,
+                            },
+                          },
+                        },
+                        scales: {
+                          x: {
+                            grid: { display: false },
+                            ticks: { color: '#EEEEEE' },
+                          },
+                          y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(238, 238, 238, 0.1)' },
+                            ticks: { color: '#EEEEEE' },
+                          },
+                        },
+                      };
+
+                      return (
+                        <div style={{ width: '100%', height: '280px' }}>
+                          <Bar data={chartData} options={chartOptions} />
+                        </div>
+                      );
+                    })()
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Aspect Sentiment Chart - Full Width */}
+            <div className="chart-cardies chart-fullies">
+              <div className="chart-headeries">
+                <div>
+                  <h3>Sentiment by Key Features</h3>
+                  <p className="chart-subtitleies">"Tells you *WHY* people like or dislike the product"</p>
+                </div>
+              </div>
+              <div className="chart-bodies" style={{ minHeight: '400px' }}>
+                {aspectChartData.length === 0 ? (
+                  <p>⚠️ No aspect sentiment data available.</p>
+                ) : (
+                  (() => {
+                    const labels = aspectChartData.map((a) => a.aspect);
+                    const positives = aspectChartData.map((a) => a.positive);
+                    const neutrals = aspectChartData.map((a) => a.neutral);
+                    const negatives = aspectChartData.map((a) => a.negative);
+
+                    const data = {
+                      labels,
+                      datasets: [
+                        { label: "Positive", data: positives, backgroundColor: "#00b050", barThickness: 40 },
+                        { label: "Neutral", data: neutrals, backgroundColor: "#ffd966", barThickness: 40 },
+                        { label: "Negative", data: negatives, backgroundColor: "#c00000", barThickness: 40 },
+                      ],
+                    };
+
+                    const options = {
+                      indexAxis: "y",
+                      responsive: true,
+                      maintainAspectRatio: false,
+                      plugins: {
+                        legend: { 
+                          position: "bottom",
+                          labels: { color: '#EEEEEE' }
+                        },
+                      },
+                      scales: {
+                        x: {
+                          stacked: true,
+                          title: { 
+                            display: true, 
+                            text: "Number of Mentions",
+                            color: '#EEEEEE'
+                          },
+                          grid: { color: 'rgba(238, 238, 238, 0.1)' },
+                          ticks: { color: '#EEEEEE' },
+                        },
+                        y: { 
+                          stacked: true,
+                          grid: { display: false },
+                          ticks: { color: '#EEEEEE' },
+                        },
+                      },
+                    };
+
+                    return (
+                      <div style={{ width: '100%', height: '380px' }}>
+                        <Bar data={data} options={options} />
+                      </div>
+                    );
+                  })()
+                )}
+              </div>
+            </div>
+
+            {/* Keywords Section - Full Width */}
+            <div className="chart-cardies chart-fullies">
+              <div className="chart-headeries">
+                <div>
+                  <h3>Common Topics & Keywords</h3>
+                  <p className="chart-subtitleies">"What words do people use in their reviews?"</p>
+                </div>
+                <div className="keyword-toggleies" style={{ display: 'flex', gap: '10px' }}>
+                  <button
+                    onClick={() => setKeywordFilter('positive')}
+                    style={{
+                      padding: '8px 20px',
+                      borderRadius: '20px',
+                      border: 'none',
+                      background: keywordFilter === 'positive' ? '#00ADB5' : 'rgba(34, 40, 49, 0.6)',
+                      color: '#EEEEEE',
+                      cursor: 'pointer',
+                      fontWeight: '600',
+                      transition: 'all 0.3s ease'
+                    }}
+                  >
+                    Positive
+                  </button>
+                  <button
+                    onClick={() => setKeywordFilter('negative')}
+                    style={{
+                      padding: '8px 20px',
+                      borderRadius: '20px',
+                      border: 'none',
+                      background: keywordFilter === 'negative' ? '#00ADB5' : 'rgba(34, 40, 49, 0.6)',
+                      color: '#EEEEEE',
+                      cursor: 'pointer',
+                      fontWeight: '600',
+                      transition: 'all 0.3s ease'
+                    }}
+                  >
+                    Negative
+                  </button>
+                </div>
+              </div>
+              <div className="chart-bodies" style={{ minHeight: '200px' }}>
+                {loadingKeywords ? (
+                  <div style={{ textAlign: 'center', color: '#EEEEEE' }}>
+                    <p>⏳ Analyzing keywords...</p>
+                  </div>
+                ) : currentKeywords.length === 0 ? (
+                  <p style={{ color: '#EEEEEE' }}>
+                    {keywordFilter === "positive" 
+                      ? "⚠️ No positive keywords found" 
+                      : "✅ No negative keywords found"}
+                  </p>
+                ) : (
+                  <div style={{ 
+                    display: 'flex', 
+                    flexWrap: 'wrap', 
+                    gap: '15px', 
+                    justifyContent: 'center',
+                    padding: '20px'
+                  }}>
+                    {currentKeywords.map((kw, idx) => (
+                      <span
+                        key={idx}
+                        style={{
+                          padding: '10px 20px',
+                          borderRadius: '20px',
+                          background: keywordFilter === 'positive' 
+                            ? 'rgba(16, 185, 129, 0.2)' 
+                            : 'rgba(239, 68, 68, 0.2)',
+                          color: keywordFilter === 'positive' ? '#10b981' : '#ef4444',
+                          border: `2px solid ${keywordFilter === 'positive' ? '#10b981' : '#ef4444'}`,
+                          fontSize: `${Math.max(14, Math.min(28, kw.count * 2))}px`,
+                          fontWeight: '600',
+                          opacity: 0.7 + (kw.count / (currentKeywords[0]?.count || 1)) * 0.3,
+                        }}
+                      >
+                        {kw.text}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Reviews Section - Full Width */}
+            <div className="chart-cardies chart-fullies">
+              <div className="chart-headeries">
+                <div>
+                  <h3>Detailed Reviews</h3>
+                  <p className="chart-subtitleies">Reviews from customers with sentiment analysis</p>
+                </div>
+              </div>
+              
+              {/* Filter Buttons */}
+              <div style={{ marginBottom: '20px', padding: '0 10px' }}>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '15px' }}>
                   <button
                     onClick={() => setSelectedSentimentFilter('all')}
                     style={{
-                      padding: '0.75rem 1.5rem',
-                      borderRadius: '25px',
+                      padding: '10px 20px',
+                      borderRadius: '20px',
                       border: 'none',
-                      fontSize: '0.9rem',
-                      fontWeight: '600',
+                      background: selectedSentimentFilter === 'all' ? '#00ADB5' : 'rgba(34, 40, 49, 0.6)',
+                      color: '#EEEEEE',
                       cursor: 'pointer',
-                      backgroundColor: selectedSentimentFilter === 'all' ? '#7c3aed' : '#f3f4f6',
-                      color: selectedSentimentFilter === 'all' ? '#ffffff' : '#6b7280',
-                      transition: 'all 0.2s'
+                      fontWeight: '600'
                     }}
                   >
                     All Reviews
@@ -679,15 +860,13 @@ function ProductDetails() {
                   <button
                     onClick={() => setSelectedSentimentFilter('positive')}
                     style={{
-                      padding: '0.75rem 1.5rem',
-                      borderRadius: '25px',
+                      padding: '10px 20px',
+                      borderRadius: '20px',
                       border: 'none',
-                      fontSize: '0.9rem',
-                      fontWeight: '600',
+                      background: selectedSentimentFilter === 'positive' ? '#00ADB5' : 'rgba(34, 40, 49, 0.6)',
+                      color: '#EEEEEE',
                       cursor: 'pointer',
-                      backgroundColor: selectedSentimentFilter === 'positive' ? '#7c3aed' : '#f3f4f6',
-                      color: selectedSentimentFilter === 'positive' ? '#ffffff' : '#6b7280',
-                      transition: 'all 0.2s'
+                      fontWeight: '600'
                     }}
                   >
                     Positive
@@ -695,15 +874,13 @@ function ProductDetails() {
                   <button
                     onClick={() => setSelectedSentimentFilter('neutral')}
                     style={{
-                      padding: '0.75rem 1.5rem',
-                      borderRadius: '25px',
+                      padding: '10px 20px',
+                      borderRadius: '20px',
                       border: 'none',
-                      fontSize: '0.9rem',
-                      fontWeight: '600',
+                      background: selectedSentimentFilter === 'neutral' ? '#00ADB5' : 'rgba(34, 40, 49, 0.6)',
+                      color: '#EEEEEE',
                       cursor: 'pointer',
-                      backgroundColor: selectedSentimentFilter === 'neutral' ? '#7c3aed' : '#f3f4f6',
-                      color: selectedSentimentFilter === 'neutral' ? '#ffffff' : '#6b7280',
-                      transition: 'all 0.2s'
+                      fontWeight: '600'
                     }}
                   >
                     Neutral
@@ -711,44 +888,41 @@ function ProductDetails() {
                   <button
                     onClick={() => setSelectedSentimentFilter('negative')}
                     style={{
-                      padding: '0.75rem 1.5rem',
-                      borderRadius: '25px',
+                      padding: '10px 20px',
+                      borderRadius: '20px',
                       border: 'none',
-                      fontSize: '0.9rem',
-                      fontWeight: '600',
+                      background: selectedSentimentFilter === 'negative' ? '#00ADB5' : 'rgba(34, 40, 49, 0.6)',
+                      color: '#EEEEEE',
                       cursor: 'pointer',
-                      backgroundColor: selectedSentimentFilter === 'negative' ? '#7c3aed' : '#f3f4f6',
-                      color: selectedSentimentFilter === 'negative' ? '#ffffff' : '#6b7280',
-                      transition: 'all 0.2s'
+                      fontWeight: '600'
                     }}
                   >
                     Negative
                   </button>
+                  
                 </div>
-              </div>
 
-              {/* Aspect Filter Buttons */}
-              {availableAspects.length > 0 && (
-                <div>
+                {/* Aspect Filters */}
+                 {/* Aspect Filters and Star Rating */}
+                {availableAspects.length > 0 && (
                   <div style={{ 
                     display: 'flex', 
-                    gap: '0.5rem', 
+                    gap: '10px', 
                     flexWrap: 'wrap',
-                    paddingTop: '0.5rem',
-                    borderTop: '1px solid #e5e7eb'
+                    paddingTop: '15px',
+                    borderTop: '1px solid rgba(238, 238, 238, 0.2)',
+                    alignItems: 'center'
                   }}>
                     <button
                       onClick={() => setSelectedAspectFilter('all')}
                       style={{
-                        padding: '0.75rem 1.5rem',
-                        borderRadius: '25px',
+                        padding: '10px 20px',
+                        borderRadius: '20px',
                         border: 'none',
-                        fontSize: '0.9rem',
-                        fontWeight: '600',
+                        background: selectedAspectFilter === 'all' ? '#00ADB5' : 'rgba(34, 40, 49, 0.6)',
+                        color: '#EEEEEE',
                         cursor: 'pointer',
-                        backgroundColor: selectedAspectFilter === 'all' ? '#7c3aed' : '#f3f4f6',
-                        color: selectedAspectFilter === 'all' ? '#ffffff' : '#6b7280',
-                        transition: 'all 0.2s'
+                        fontWeight: '600'
                       }}
                     >
                       All Aspects
@@ -758,133 +932,219 @@ function ProductDetails() {
                         key={aspect}
                         onClick={() => setSelectedAspectFilter(aspect)}
                         style={{
-                          padding: '0.75rem 1.5rem',
-                          borderRadius: '25px',
+                          padding: '10px 20px',
+                          borderRadius: '20px',
                           border: 'none',
-                          fontSize: '0.9rem',
-                          fontWeight: '600',
+                          background: selectedAspectFilter === aspect ? '#00ADB5' : 'rgba(34, 40, 49, 0.6)',
+                          color: '#EEEEEE',
                           cursor: 'pointer',
-                          backgroundColor: selectedAspectFilter === aspect ? '#7c3aed' : '#f3f4f6',
-                          color: selectedAspectFilter === aspect ? '#ffffff' : '#6b7280',
-                          transition: 'all 0.2s'
+                          fontWeight: '600'
                         }}
                       >
-                        About: {aspect}
+                        {aspect}
                       </button>
                     ))}
+                    
+                    {/* Star Rating Dropdown */}
+                    <select
+                      value={selectedStarRating}
+                      onChange={(e) => setSelectedStarRating(e.target.value)}
+                      style={{
+                        padding: '10px 20px',
+                        borderRadius: '20px',
+                        border: 'none',
+                        background: selectedStarRating !== 'all' ? '#00ADB5' : 'rgba(34, 40, 49, 0.6)',
+                        color: '#EEEEEE',
+                        cursor: 'pointer',
+                        fontWeight: '600',
+                        fontSize: '14px',
+                        outline: 'none'
+                      }}
+                    >
+                      <option value="all" style={{ background: '#222831', color: '#EEEEEE' }}>All Stars</option>
+                      <option value="5" style={{ background: '#222831', color: '#EEEEEE' }}>5★</option>
+                      <option value="4" style={{ background: '#222831', color: '#EEEEEE' }}>4★</option>
+                      <option value="3" style={{ background: '#222831', color: '#EEEEEE' }}>3★</option>
+                      <option value="2" style={{ background: '#222831', color: '#EEEEEE' }}>2★</option>
+                      <option value="1" style={{ background: '#222831', color: '#EEEEEE' }}>1★</option>
+                    </select>
                   </div>
-                </div>
-              )}
-            </div>
-
-            {/* Reviews List */}
-            {loadingDetailedReviews ? (
-              <div className="chart-loading">
-                <div className="spinner-small"></div>
-                <p>Loading reviews...</p>
+                )}
               </div>
-            ) : uniqueReviews.length === 0 ? (
-              <p style={{ textAlign: 'center', padding: '2rem', color: '#666' }}>
-                ⚠️ No reviews found with the selected filters.
-              </p>
-            ) : (
-              <div className="reviews-list-purple">
-                {uniqueReviews.map((review) => {
-                  // Determine which sentiment to display
-                  let displaySentiment = review.overall_sentiment;
-                  
-                  // If a specific aspect is selected, show that aspect's sentiment
-                  if (selectedAspectFilter !== 'all' && review.aspect_sentiments) {
-                    displaySentiment = review.aspect_sentiments[selectedAspectFilter.toLowerCase()] || review.overall_sentiment;
-                  }
-                  
-                  return (
-                    <div key={review.id} className="review-item-purple">
-                      <div className="review-header-purple">
-                        <div className="reviewer-info-purple">
-                          <div className="reviewer-avatar-purple">
-                            <User />
-                          </div>
-                          <div>
-                            <div className="reviewer-name-purple">
-                              {review.user || 'Anonymous User'}
-                            </div>
-                            <div className="review-date-purple">{review.date}</div>
-                          </div>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <span 
-                            className={`sentiment-badge ${displaySentiment.toLowerCase()}`}
-                            style={{
-                              padding: '0.25rem 0.75rem',
-                              borderRadius: '12px',
-                              fontSize: '0.75rem',
-                              fontWeight: '600',
-                              backgroundColor: 
-                                displaySentiment.toLowerCase() === 'positive' ? '#d1fae5' :
-                                displaySentiment.toLowerCase() === 'neutral' ? '#fef3c7' :
-                                '#fee2e2',
-                              color:
-                                displaySentiment.toLowerCase() === 'positive' ? '#065f46' :
-                                displaySentiment.toLowerCase() === 'neutral' ? '#92400e' :
-                                '#991b1b'
-                            }}
-                          >
-                            {displaySentiment}
-                          </span>
-                          <div className="stars-container-purple">
-                            {renderStars(review.rating)}
-                          </div>
-                        </div>
-                      </div>
+
+              {/* Reviews List */}
+              <div className="chart-bodies" style={{ minHeight: 'auto' }}>
+                {loadingDetailedReviews ? (
+                  <div style={{ textAlign: 'center', padding: '40px', color: '#EEEEEE' }}>
+                    <p>⏳ Loading reviews...</p>
+                  </div>
+                ) : uniqueReviews.length === 0 ? (
+                  <p style={{ textAlign: 'center', padding: '40px', color: '#EEEEEE' }}>
+                    ⚠️ No reviews found with the selected filters.
+                  </p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                    {paginatedReviews.map((review) => {
+                      let displaySentiment = review.overall_sentiment;
                       
-                      <div className="review-body-purple">
-                        <p className="review-text-purple">{review.text}</p>
-                        
-                        {/* Display Aspect Tags - ONLY Key Aspects */}
-                        {review.aspects && review.aspects.length > 0 && (
+                      if (selectedAspectFilter !== 'all' && review.aspect_sentiments) {
+                        displaySentiment = review.aspect_sentiments[selectedAspectFilter.toLowerCase()] || review.overall_sentiment;
+                      }
+                      
+                      return (
+                        <div 
+                          key={review.id} 
+                          style={{
+                            background: 'rgba(34, 40, 49, 0.5)',
+                            padding: '20px',
+                            borderRadius: '15px',
+                            border: '1px solid rgba(238, 238, 238, 0.1)'
+                          }}
+                        >
                           <div style={{ 
-                            marginTop: '1rem', 
                             display: 'flex', 
-                            gap: '0.5rem', 
-                            flexWrap: 'wrap' 
+                            justifyContent: 'space-between', 
+                            alignItems: 'flex-start',
+                            marginBottom: '15px'
                           }}>
-                            {review.aspects
-                              .filter(aspect => availableAspectsSet.has(aspect.toLowerCase()))
-                              .map((aspect, idx) => {
-                                const aspectSentiment = review.aspect_sentiments?.[aspect.toLowerCase()] || 'neutral';
-                                return (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                              <div style={{
+                                width: '40px',
+                                height: '40px',
+                                borderRadius: '50%',
+                                background: 'rgba(0, 173, 181, 0.2)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                color: '#00ADB5'
+                              }}>
+                                <User size={20} />
+                              </div>
+                              <div>
+                                <div style={{ color: '#EEEEEE', fontWeight: '600' }}>
+                                  {review.user || 'Anonymous User'}
+                                </div>
+                                <div style={{ color: 'rgba(238, 238, 238, 0.5)', fontSize: '12px' }}>
+                                  {review.date}
+                                </div>
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                              <span style={{
+                                padding: '5px 15px',
+                                borderRadius: '12px',
+                                fontSize: '12px',
+                                fontWeight: '600',
+                                backgroundColor: 
+                                  displaySentiment.toLowerCase() === 'positive' ? '#d1fae5' :
+                                  displaySentiment.toLowerCase() === 'neutral' ? '#fef3c7' :
+                                  '#fee2e2',
+                                color:
+                                  displaySentiment.toLowerCase() === 'positive' ? '#065f46' :
+                                  displaySentiment.toLowerCase() === 'neutral' ? '#92400e' :
+                                  '#991b1b'
+                              }}>
+                                {displaySentiment}
+                              </span>
+                              <div style={{ display: 'flex', gap: '2px' }}>
+                                {renderStars(review.rating)}
+                              </div>
+                            </div>
+                          </div>
+                          
+                          <p style={{ color: 'rgba(238, 238, 238, 0.8)', lineHeight: '1.6', margin: '0' }}>
+                            {review.text}
+                          </p>
+                          
+                          {review.aspects && review.aspects.length > 0 && (
+                            <div style={{ 
+                              marginTop: '15px', 
+                              display: 'flex', 
+                              gap: '8px', 
+                              flexWrap: 'wrap' 
+                            }}>
+                              {review.aspects
+                                .filter(aspect => availableAspectsSet.has(aspect.toLowerCase()))
+                                .map((aspect, idx) => (
                                   <span
                                     key={idx}
                                     style={{
-                                      padding: '0.25rem 0.75rem',
+                                      padding: '5px 12px',
                                       borderRadius: '12px',
-                                      fontSize: '0.7rem',
+                                      fontSize: '11px',
                                       fontWeight: '500',
-                                      backgroundColor: '#f3f4f6',
-                                      color: '#374151',
-                                      border: '1px solid #d1d5db'
+                                      backgroundColor: 'rgba(0, 173, 181, 0.1)',
+                                      color: '#00ADB5',
+                                      border: '1px solid rgba(0, 173, 181, 0.3)'
                                     }}
                                   >
                                     {aspect}
-                                    <span style={{
-                                      marginLeft: '0.25rem',
-                                      color: aspectSentiment === 'positive' ? '#059669' :
-                                             aspectSentiment === 'negative' ? '#dc2626' :
-                                             '#d97706'
-                                    }}>
-                                    </span>
                                   </span>
-                                );
-                              })}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                                ))}
+                            </div>
+                          )}
+                          
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {/* Pagination Controls */}
+{totalPages > 1 && (
+  <div style={{
+    display: 'flex',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: '15px',
+    marginTop: '30px',
+    paddingTop: '20px',
+    borderTop: '1px solid rgba(238, 238, 238, 0.1)'
+  }}>
+    <button
+      onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+      disabled={currentPage === 1}
+      style={{
+        padding: '10px 20px',
+        borderRadius: '8px',
+        border: 'none',
+        background: currentPage === 1 ? 'rgba(34, 40, 49, 0.3)' : '#00ADB5',
+        color: currentPage === 1 ? 'rgba(238, 238, 238, 0.3)' : '#EEEEEE',
+        cursor: currentPage === 1 ? 'not-allowed' : 'pointer',
+        fontWeight: '600',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '5px'
+      }}
+    >
+      <ChevronLeft size={18} /> Previous
+    </button>
+    
+    <span style={{ color: '#EEEEEE', fontWeight: '600' }}>
+      Page {currentPage} of {totalPages}
+    </span>
+    
+    <button
+      onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+      disabled={currentPage === totalPages}
+      style={{
+        padding: '10px 20px',
+        borderRadius: '8px',
+        border: 'none',
+        background: currentPage === totalPages ? 'rgba(34, 40, 49, 0.3)' : '#00ADB5',
+        color: currentPage === totalPages ? 'rgba(238, 238, 238, 0.3)' : '#EEEEEE',
+        cursor: currentPage === totalPages ? 'not-allowed' : 'pointer',
+        fontWeight: '600',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '5px'
+      }}
+    >
+      Next <ChevronRight size={18} />
+    </button>
+  </div>
+)}
               </div>
-            )}
+            </div>
           </div>
         </div>
       </div>

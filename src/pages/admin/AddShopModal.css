@@ -1,0 +1,385 @@
+/* AddShopModal.css - Matches Edit Modal Design */
+
+:root {
+  --accent-teal: #00ADB5;
+  --accent-teal-light: #00d4de;
+  --danger-red: #ef4444;
+  --dark-header: #2d3748;
+  --text-dark: #1f2937;
+  --text-muted: #64748b;
+  --border-color: #e2e8f0;
+}
+
+/* === MAIN MODAL OVERLAY === */
+.modal-overlay-addshop-ins {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background-color: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(4px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* === MODAL CONTAINER === */
+.modal-content-addshop-ins {
+  background: white;
+  width: 90%;
+  max-width: 500px; /* Same width as Edit Modal */
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+  animation: slideDown 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes slideDown {
+  from { transform: translateY(-20px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/* === HEADER (Dark Style) === */
+.modal-header-ins {
+  background: var(--dark-header);
+  color: white;
+  padding: 1.5rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.header-title-ins {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.header-subtitle-ins {
+  margin: 0.25rem 0 0 0;
+  font-size: 0.875rem;
+  color: #a0aec0;
+}
+
+.close-modal-btn-ins {
+  background: rgba(255, 255, 255, 0.1);
+  border: none;
+  color: white;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.close-modal-btn-ins:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* === BODY === */
+.modal-body-ins {
+  padding: 1.5rem;
+  overflow-y: auto;
+}
+
+/* === IMAGE UPLOAD AREA (Dashed Box) === */
+.image-upload-area-ins {
+  border: 2px dashed #cbd5e1;
+  border-radius: 12px;
+  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  position: relative;
+  background: #f8fafc;
+}
+
+.image-upload-area-ins:hover {
+  border-color: var(--accent-teal);
+  background: #f0fdfa;
+}
+
+/* Hidden input covering the area */
+.hidden-file-input-ins {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.upload-icon-circle-ins {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-teal);
+}
+
+.upload-text-ins {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.choose-img-btn-ins {
+  background: #334155;
+  color: white;
+  border: none;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* Image Preview Styling */
+.image-upload-area-ins.has-image {
+  padding: 0;
+  overflow: hidden;
+  border-style: solid;
+}
+
+.preview-container {
+  width: 100%;
+  height: 200px;
+  position: relative;
+}
+
+.image-preview-ins {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #f8fafc;
+}
+
+.preview-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0,0,0,0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.image-upload-area-ins:hover .preview-overlay {
+  opacity: 1;
+}
+
+.change-img-btn-ins {
+  background: white;
+  color: var(--text-dark);
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+}
+
+/* === FORM INPUTS === */
+.form-group-ins {
+  margin-bottom: 1.25rem;
+}
+
+.form-label-ins {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--accent-teal);
+  margin-bottom: 0.5rem;
+}
+
+.form-input-ins {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  font-size: 0.9375rem;
+  transition: all 0.2s;
+  background: #f8fafc;
+  color: var(--text-dark);
+}
+
+.form-input-ins:focus {
+  outline: none;
+  border-color: var(--accent-teal);
+  box-shadow: 0 0 0 3px rgba(0, 173, 181, 0.1);
+  background: white;
+}
+
+.form-input-ins.textarea-ins {
+  min-height: 100px;
+  resize: vertical;
+}
+
+.input-error-ins {
+  border-color: var(--danger-red);
+  background: #fef2f2;
+}
+
+.error-message-ins {
+  color: var(--danger-red);
+  font-size: 0.75rem;
+  margin-top: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* === FOOTER === */
+.modal-footer-ins {
+  padding: 1.5rem;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  justify-content: flex-end;
+  gap: 1rem;
+}
+
+.cancel-btn-ins {
+  background: white;
+  border: 1px solid #cbd5e1;
+  color: var(--text-muted);
+  padding: 0.75rem 1.5rem;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.cancel-btn-ins:hover {
+  background: #f1f5f9;
+  color: var(--text-dark);
+}
+
+.save-btn-ins {
+  background: var(--accent-teal);
+  color: white;
+  border: none;
+  padding: 0.75rem 1.5rem;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.save-btn-ins:hover {
+  background: var(--accent-teal-light);
+  transform: translateY(-1px);
+}
+
+.save-btn-ins:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* === SUB-MODALS (Success/Error) === */
+.sub-modal-overlay-ins {
+  position: absolute; /* Relative to the component or Fixed depending on need */
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1100;
+  animation: fadeIn 0.2s ease;
+  backdrop-filter: blur(2px);
+}
+
+.sub-modal-content-ins {
+  background: white;
+  padding: 2rem;
+  border-radius: 16px;
+  width: 90%;
+  max-width: 350px;
+  text-align: center;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+  animation: scaleIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes scaleIn {
+  from { transform: scale(0.9); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.sub-modal-icon-ins {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.sub-modal-icon-ins.success {
+  background: rgba(0, 173, 181, 0.1);
+  color: var(--accent-teal);
+}
+
+.sub-modal-icon-ins.error {
+  background: #fee2e2;
+  color: var(--danger-red);
+}
+
+.sub-modal-title-ins {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text-dark);
+  margin: 0 0 0.5rem 0;
+}
+
+.sub-modal-message-ins {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  margin: 0 0 1.5rem 0;
+}
+
+.sub-modal-btn-ins {
+  width: 100%;
+  background: var(--accent-teal);
+  color: white;
+  border: none;
+  padding: 0.75rem;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.sub-modal-btn-ins:hover {
+  background: var(--accent-teal-light);
+}

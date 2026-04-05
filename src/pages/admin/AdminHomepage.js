@@ -7,35 +7,27 @@ import {
   LayoutDashboard,
   MessageSquare, 
   Package,
-  Globe,
-  Plus,
-  Settings as SettingsIcon,
-  Wrench,
-  FileText,
-  HelpCircle,
-  LogOut,
   Shield,
-  TrendingUp,
-  TrendingDown,
-  Minus,
-  Calendar,
-  Activity,
-  BarChart3,
-  PieChart
+  Store,
+  LogOut,
+  User
 } from "lucide-react";
 import './AdminHomepage.css';
-import AddShop from './AddShop'; // eto bago
+import ShopPage from './ShopPage';
 import DashboardPage from './DashboardPage';
-import ReviewsPage from './ReviewsPage';
 
 function AdminHomepage() {
   const navigate = useNavigate();
   const [currentPage, setCurrentPage] = useState('dashboard');
   const [showLogoutModal, setShowLogoutModal] = useState(false);
-  const [showFeatureModal, setShowFeatureModal] = useState(false);
-  const [featureMessage, setFeatureMessage] = useState('');
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
 
-  const handleLogout = async () => {
+  const handleProfileClick = () => {
+    setShowProfileDropdown(!showProfileDropdown);
+  };
+
+  const handleSignOut = () => {
+    setShowProfileDropdown(false);
     setShowLogoutModal(true);
   };
 
@@ -52,162 +44,107 @@ function AdminHomepage() {
     setShowLogoutModal(false);
   };
 
-  const showFeatureNotAvailable = (featureName) => {
-    setFeatureMessage(featureName);
-    setShowFeatureModal(true);
-  };
-
-  const closeFeatureModal = () => {
-    setShowFeatureModal(false);
-    setFeatureMessage('');
-  };
-
+  // Navigation items - only Dashboard and Manage Shops
   const navigationItems = [
     {
       id: 'dashboard',
-      label: 'Dashboard',
-      icon: <LayoutDashboard className="nav-icon" />,
-      description: 'Overview of sentiment metrics and platform performance',
-      available: true
+      label: 'DASHBOARD',
+      icon: <LayoutDashboard className="nav-icon" />
     },
     {
-      id: 'reviews',
-      label: 'Reviews',
-      icon: <MessageSquare className="nav-icon" />,
-      description: 'View and moderate reviews with sentiment labels',
-      available: true
-    },
-    {
-      id: 'products',
-      label: 'Products',
-      icon: <Package className="nav-icon" />,
-      description: 'Compare products across platforms',
-      available: false
-    },
-
-
-//eto yung bago
-    {
-  id: 'add-shop',  
-  label: 'Add Shop',  
-  icon: <Plus className="nav-icon" />,
-  description: 'Add new shop manually', 
-  available: true  
-},
-
-    {
-      id: 'platforms',
-      label: 'Platforms',
-      icon: <Globe className="nav-icon" />,
-      description: 'Manage platforms and scraping status',
-      available: false
-    },
-    {
-      id: 'add-platform',
-      label: 'Add Platform',
-      icon: <Plus className="nav-icon" />,
-      description: 'Add new platform for scraping',
-      available: false
-    },
-    {
-      id: 'scraping',
-      label: 'Scraping Tools',
-      icon: <Wrench className="nav-icon" />,
-      description: 'Trigger scraping jobs and view logs',
-      available: false
-    },
-    {
-      id: 'reports',
-      label: 'Reports',
-      icon: <FileText className="nav-icon" />,
-      description: 'Generate sentiment reports',
-      available: false
-    },
-    {
-      id: 'settings',
-      label: 'Settings',
-      icon: <SettingsIcon className="nav-icon" />,
-      description: 'Configure system preferences',
-      available: false
-    },
-    {
-      id: 'help',
-      label: 'Help',
-      icon: <HelpCircle className="nav-icon" />,
-      description: 'Access documentation and support',
-      available: false
+      id: 'shops',  
+      label: 'MANAGE SHOPS',  
+      icon: <Store className="nav-icon" />
     }
   ];
 
-  const handleNavigation = (itemId, available) => {
-    if (available) {
-      setCurrentPage(itemId);
-    } else {
-      showFeatureNotAvailable(navigationItems.find(item => item.id === itemId)?.label);
-    }
+  const handleNavigation = (itemId) => {
+    setCurrentPage(itemId);
   };
 
   const renderPage = () => {
-  switch (currentPage) {
-    case 'dashboard':
-      return <DashboardPage />;
-    case 'reviews':
-      return <ReviewsPage />;
-    case 'add-shop':  // eto pa bago
-      return <AddShop />;
-    default:
-      return <DashboardPage />;
-  }
-};
+    switch (currentPage) {
+      case 'dashboard':
+        return <DashboardPage />;
+      case 'shops':
+        return <ShopPage />;
+      default:
+        return <DashboardPage />;
+    }
+  };
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (showProfileDropdown && !event.target.closest('.admin-profile-section')) {
+        setShowProfileDropdown(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showProfileDropdown]);
 
   return (
     <div className="admin-homepage-new">
-      {/* Top Navigation Bar */}
-      <header className="top-navbar">
-        <div className="navbar-left">
-          <div className="brand-container">
-            <Shield className="brand-icon" />
-            <div className="brand-text">
-              <span className="brand-name">Sentiview</span>
-              <span className="brand-subtitle">Admin Dashboard</span>
+      {/* Top Header Bar */}
+      <header className="admin-header">
+        <div className="admin-header-left">
+          <div className="admin-logo-container">
+            <MessageSquare className="admin-logo-icon" />
+            <div className="admin-brand-text">
+              <span className="admin-brand-name">SENTIVIEW</span>
+              <span className="admin-brand-subtitle">Admin Panel</span>
             </div>
           </div>
         </div>
-        
-        <div className="navbar-right">
-          <button className="nav-link" onClick={() => navigate('/products')}>
-            <Package className="nav-link-icon" />
-            Browse Products
-          </button>
-          <button className="logout-button" onClick={handleLogout}>
-            <LogOut className="logout-icon" />
-            Logout
-          </button>
+
+        <div className="admin-header-right">
+          <div className="admin-profile-section">
+            <button 
+              className="admin-profile-btn" 
+              onClick={handleProfileClick}
+              aria-label="Admin menu"
+            >
+              <User className="admin-profile-icon" />
+            </button>
+
+            {/* Profile Dropdown */}
+            {showProfileDropdown && (
+              <div className="admin-profile-dropdown active">
+                <button 
+                  className="admin-dropdown-item"
+                  onClick={handleSignOut}
+                >
+                  <LogOut />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
-      {/* Main Content Area */}
+      {/* Main Container with Sidebar */}
       <div className="admin-main-container">
-        {/* Side Navigation */}
-        <aside className="side-navigation">
-          <nav className="nav-menu">
+        {/* Sidebar Navigation */}
+        <aside className="admin-sidebar">
+          <nav className="admin-nav-menu">
             {navigationItems.map((item) => (
               <button
                 key={item.id}
-                className={`nav-menu-item ${currentPage === item.id ? 'active' : ''} ${!item.available ? 'disabled' : ''}`}
-                onClick={() => handleNavigation(item.id, item.available)}
-                title={item.description}
+                className={`admin-sidebar-item ${currentPage === item.id ? 'active' : ''}`}
+                onClick={() => handleNavigation(item.id)}
               >
                 {item.icon}
-                <span className="nav-label">{item.label}</span>
-                {!item.available && <span className="coming-soon-badge">Soon</span>}
+                <span className="admin-nav-label">{item.label}</span>
               </button>
             ))}
           </nav>
         </aside>
 
-        {/* Page Content */}
-        <main className="page-content">
+        {/* Main Content Area */}
+        <main className="admin-page-content">
           {renderPage()}
         </main>
       </div>
@@ -229,29 +166,6 @@ function AdminHomepage() {
               </button>
               <button className="modal-btn confirm" onClick={confirmLogout}>
                 Yes, Logout
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Feature Not Available Modal */}
-      {showFeatureModal && (
-        <div className="modal-overlay" onClick={closeFeatureModal}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-icon info">
-              <SettingsIcon />
-            </div>
-            <h2 className="modal-title">Feature Coming Soon</h2>
-            <p className="modal-message">
-              <strong>{featureMessage}</strong> feature is currently under development and will be available in a future update.
-            </p>
-            <p className="modal-submessage">
-              We're working hard to bring you this functionality soon. Thank you for your patience!
-            </p>
-            <div className="modal-actions">
-              <button className="modal-btn confirm full" onClick={closeFeatureModal}>
-                Got it
               </button>
             </div>
           </div>

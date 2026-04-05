@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { db } from "../../firebase";
-import { collection, getDocs, query, where, orderBy, limit } from "firebase/firestore";
+import { collection, getDocs } from "firebase/firestore";
+import { useNavigate } from "react-router-dom";
 import {
   TrendingUp,
   TrendingDown,
@@ -10,11 +11,16 @@ import {
   Activity,
   Calendar,
   BarChart3,
-  AlertCircle
+  AlertCircle,
+  Star,
+  Package,
+  Award,
+  Target
 } from "lucide-react";
 import './DashboardPage.css';
 
 function DashboardPage() {
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({
     totalReviews: 0,
@@ -24,8 +30,8 @@ function DashboardPage() {
     averageSentiment: 0
   });
   const [platformStats, setPlatformStats] = useState([]);
-  const [recentReviews, setRecentReviews] = useState([]);
-  const [sentimentTrend, setSentimentTrend] = useState([]);
+  const [recentProducts, setRecentProducts] = useState([]);
+  const [topProducts, setTopProducts] = useState([]);
 
   useEffect(() => {
     fetchDashboardData();
@@ -35,25 +41,69 @@ function DashboardPage() {
     try {
       setLoading(true);
       
-      // Fetch products (we'll use this as reviews for now)
+      // Fetch overall sentiment from API
+      let overallSentiment = {
+        total_reviews: 0,
+        counts: { Positive: 0, Neutral: 0, Negative: 0 }
+      };
+
+      try {
+        const sentimentResponse = await fetch("http://localhost:8000/overall_sentiment");
+        if (sentimentResponse.ok) {
+          overallSentiment = await sentimentResponse.json();
+        }
+      } catch (error) {
+        console.error("Error fetching overall sentiment:", error);
+      }
+
+      // Fetch products from Firebase
       const productsRef = collection(db, "products");
       const productsSnapshot = await getDocs(productsRef);
       const products = [];
       
-      productsSnapshot.forEach((doc) => {
-        products.push({ id: doc.id, ...doc.data() });
-      });
+      // Fetch detailed data for each product
+      for (const doc of productsSnapshot.docs) {
+        const product = { id: doc.id, ...doc.data() };
+        
+        try {
+          // Fetch review count
+          const sentimentRes = await fetch(
+            `http://localhost:8000/predict_sentiment?name=${encodeURIComponent(product.name)}`
+          );
+          const sentimentData = await sentimentRes.json();
+          
+          // Fetch star rating
+          const statsRes = await fetch(
+            `http://localhost:8000/product_stats?name=${encodeURIComponent(product.name)}`
+          );
+          const statsData = await statsRes.json();
 
-      // Calculate stats from products
-      const totalReviews = products.reduce((sum, p) => sum + (p.numberOfReviews || 0), 0);
+          products.push({
+            ...product,
+            numberOfReviews: sentimentData.total_reviews || 0,
+            starRating: statsData.average_rating || 0,
+            sentimentCounts: sentimentData.counts || { Positive: 0, Neutral: 0, Negative: 0 }
+          });
+        } catch (error) {
+          console.error(`Error fetching data for ${product.name}:`, error);
+          products.push({
+            ...product,
+            numberOfReviews: 0,
+            starRating: 0,
+            sentimentCounts: { Positive: 0, Neutral: 0, Negative: 0 }
+          });
+        }
+      }
+
+      // Calculate overall stats
+      const totalReviews = overallSentiment.total_reviews;
+      const positiveReviews = overallSentiment.counts.Positive;
+      const negativeReviews = overallSentiment.counts.Negative;
+      const neutralReviews = overallSentiment.counts.Neutral;
+      
       const avgRating = products.length > 0 
         ? products.reduce((sum, p) => sum + (p.starRating || 0), 0) / products.length 
         : 0;
-
-      // Simulate sentiment distribution
-      const positiveReviews = Math.floor(totalReviews * 0.65);
-      const negativeReviews = Math.floor(totalReviews * 0.15);
-      const neutralReviews = totalReviews - positiveReviews - negativeReviews;
 
       setStats({
         totalReviews,
@@ -63,40 +113,47 @@ function DashboardPage() {
         averageSentiment: avgRating.toFixed(1)
       });
 
-      // Platform statistics
+      // Calculate platform statistics
       const platformData = {};
       products.forEach(product => {
-        if (!platformData[product.platform]) {
-          platformData[product.platform] = {
-            platform: product.platform,
+        const platform = product.platform || 'Unknown';
+        if (!platformData[platform]) {
+          platformData[platform] = {
+            platform: platform,
             totalReviews: 0,
             avgRating: 0,
-            products: 0
+            products: 0,
+            ratingSum: 0,
+            positiveReviews: 0,
+            negativeReviews: 0,
+            neutralReviews: 0
           };
         }
-        platformData[product.platform].totalReviews += (product.numberOfReviews || 0);
-        platformData[product.platform].avgRating += (product.starRating || 0);
-        platformData[product.platform].products += 1;
+        platformData[platform].totalReviews += (product.numberOfReviews || 0);
+        platformData[platform].ratingSum += (product.starRating || 0);
+        platformData[platform].products += 1;
+        
+        // Add sentiment counts
+        if (product.sentimentCounts) {
+          platformData[platform].positiveReviews += product.sentimentCounts.Positive || 0;
+          platformData[platform].negativeReviews += product.sentimentCounts.Negative || 0;
+          platformData[platform].neutralReviews += product.sentimentCounts.Neutral || 0;
+        }
       });
 
       const platformArray = Object.values(platformData).map(p => ({
         ...p,
-        avgRating: (p.avgRating / p.products).toFixed(1)
+        avgRating: p.products > 0 ? (p.ratingSum / p.products).toFixed(1) : '0.0'
       }));
 
       setPlatformStats(platformArray);
-      setRecentReviews(products.slice(0, 5));
 
-      // Generate sentiment trend (mock data)
-      const trend = [
-        { month: 'Jan', positive: 320, negative: 89, neutral: 145 },
-        { month: 'Feb', positive: 450, negative: 120, neutral: 180 },
-        { month: 'Mar', positive: 520, negative: 95, neutral: 200 },
-        { month: 'Apr', positive: 680, negative: 110, neutral: 190 },
-        { month: 'May', positive: 750, negative: 85, neutral: 210 },
-        { month: 'Jun', positive: 890, negative: 78, neutral: 230 }
-      ];
-      setSentimentTrend(trend);
+      // Sort products by rating for top products
+      const sortedByRating = [...products].sort((a, b) => b.starRating - a.starRating);
+      setTopProducts(sortedByRating.slice(0, 5));
+
+      // Recent products (last 5)
+      setRecentProducts(products.slice(0, 5));
 
     } catch (error) {
       console.error("Error fetching dashboard data:", error);
@@ -114,86 +171,103 @@ function DashboardPage() {
     };
   };
 
+  const renderStars = (rating = 0) => {
+    return Array.from({ length: 5 }, (_, i) => (
+      <Star
+        key={i}
+        className={`star-icon-ars ${i < Math.floor(rating) ? "filled-ars" : ""}`}
+        size={14}
+      />
+    ));
+  };
+
   const percentages = getSentimentPercentage();
 
   if (loading) {
     return (
-      <div className="dashboard-loading">
-        <div className="spinner-large"></div>
-        <p>Loading dashboard...</p>
+      <div className="loading-container-ars">
+        <div className="spinner-ars"></div>
+        <p className="loading-text-ars">Loading dashboard...</p>
       </div>
     );
   }
 
   return (
-    <div className="dashboard-page">
-      <div className="page-header">
-        <h1 className="page-title">Dashboard</h1>
-        <p className="page-description">Overview of sentiment metrics and platform performance</p>
-      </div>
-
-      {/* Stats Cards */}
-      <div className="stats-cards">
-        <div className="stat-card total">
-          <div className="stat-icon-container">
-            <MessageSquare className="stat-icon" />
-          </div>
-          <div className="stat-details">
-            <span className="stat-label">Total Reviews</span>
-            <span className="stat-value">{stats.totalReviews.toLocaleString()}</span>
-          </div>
-        </div>
-
-        <div className="stat-card positive">
-          <div className="stat-icon-container">
-            <TrendingUp className="stat-icon" />
-          </div>
-          <div className="stat-details">
-            <span className="stat-label">Positive Reviews</span>
-            <span className="stat-value">{stats.positiveReviews.toLocaleString()}</span>
-            <span className="stat-percentage">{percentages.positive}%</span>
-          </div>
-        </div>
-
-        <div className="stat-card negative">
-          <div className="stat-icon-container">
-            <TrendingDown className="stat-icon" />
-          </div>
-          <div className="stat-details">
-            <span className="stat-label">Negative Reviews</span>
-            <span className="stat-value">{stats.negativeReviews.toLocaleString()}</span>
-            <span className="stat-percentage">{percentages.negative}%</span>
-          </div>
-        </div>
-
-        <div className="stat-card average">
-          <div className="stat-icon-container">
-            <BarChart3 className="stat-icon" />
-          </div>
-          <div className="stat-details">
-            <span className="stat-label">Average Sentiment</span>
-            <span className="stat-value">{stats.averageSentiment}</span>
-            <span className="stat-percentage">out of 5.0</span>
-          </div>
+    <div className="dashboard-container-ars">
+      {/* Header Section */}
+      <div className="header-section-ars">
+        <div className="header-content-ars">
+          <h1 className="title-ars">Dashboard Overview</h1>
+          <p className="subtitle-ars">Real-time sentiment analysis and platform performance metrics</p>
         </div>
       </div>
 
-      {/* Charts Section */}
-      <div className="charts-section">
+      {/* Stats Grid */}
+      <div className="stats-grid-ars">
+        <div className="stat-card-ars total-ars">
+          <div className="stat-icon-wrapper-ars">
+            <MessageSquare className="stat-icon-ars" />
+          </div>
+          <div className="stat-content-ars">
+            <span className="stat-label-ars">Total Reviews</span>
+            <span className="stat-value-ars">{stats.totalReviews.toLocaleString()}</span>
+          </div>
+          <div className="stat-gradient-ars total-gradient-ars"></div>
+        </div>
+
+        <div className="stat-card-ars positive-ars">
+          <div className="stat-icon-wrapper-ars">
+            <TrendingUp className="stat-icon-ars" />
+          </div>
+          <div className="stat-content-ars">
+            <span className="stat-label-ars">Positive</span>
+            <span className="stat-value-ars">{stats.positiveReviews.toLocaleString()}</span>
+            <span className="stat-percentage-ars">{percentages.positive}%</span>
+          </div>
+          <div className="stat-gradient-ars positive-gradient-ars"></div>
+        </div>
+
+        <div className="stat-card-ars negative-ars">
+          <div className="stat-icon-wrapper-ars">
+            <TrendingDown className="stat-icon-ars" />
+          </div>
+          <div className="stat-content-ars">
+            <span className="stat-label-ars">Negative</span>
+            <span className="stat-value-ars">{stats.negativeReviews.toLocaleString()}</span>
+            <span className="stat-percentage-ars">{percentages.negative}%</span>
+          </div>
+          <div className="stat-gradient-ars negative-gradient-ars"></div>
+        </div>
+
+        <div className="stat-card-ars average-ars">
+          <div className="stat-icon-wrapper-ars">
+            <Award className="stat-icon-ars" />
+          </div>
+          <div className="stat-content-ars">
+            <span className="stat-label-ars">Avg Rating</span>
+            <span className="stat-value-ars">{stats.averageSentiment}</span>
+            <span className="stat-percentage-ars">out of 5.0</span>
+          </div>
+          <div className="stat-gradient-ars average-gradient-ars"></div>
+        </div>
+      </div>
+
+      {/* Main Content Grid */}
+      <div className="content-grid-ars">
         {/* Sentiment Distribution */}
-        <div className="chart-card">
-          <div className="chart-header">
-            <h2 className="chart-title">Sentiment Distribution</h2>
+        <div className="card-ars sentiment-card-ars">
+          <div className="card-header-ars">
+            <h2 className="card-title-ars">Sentiment Distribution</h2>
           </div>
-          <div className="sentiment-distribution">
-            <div className="donut-chart">
-              <svg viewBox="0 0 200 200" className="donut-svg">
+          <div className="sentiment-content-ars">
+            <div className="donut-wrapper-ars">
+              <svg viewBox="0 0 200 200" className="donut-svg-ars">
                 <circle
                   cx="100"
                   cy="100"
                   r="80"
                   fill="none"
-                  stroke="#dcfce7"
+                  stroke="#10b981"
                   strokeWidth="40"
                   strokeDasharray={`${percentages.positive * 5.024} ${500 - percentages.positive * 5.024}`}
                   strokeDashoffset="0"
@@ -203,7 +277,7 @@ function DashboardPage() {
                   cy="100"
                   r="80"
                   fill="none"
-                  stroke="#fee2e2"
+                  stroke="#ef4444"
                   strokeWidth="40"
                   strokeDasharray={`${percentages.negative * 5.024} ${500 - percentages.negative * 5.024}`}
                   strokeDashoffset={`-${percentages.positive * 5.024}`}
@@ -213,63 +287,63 @@ function DashboardPage() {
                   cy="100"
                   r="80"
                   fill="none"
-                  stroke="#fef3c7"
+                  stroke="#f59e0b"
                   strokeWidth="40"
                   strokeDasharray={`${percentages.neutral * 5.024} ${500 - percentages.neutral * 5.024}`}
                   strokeDashoffset={`-${(parseFloat(percentages.positive) + parseFloat(percentages.negative)) * 5.024}`}
                 />
               </svg>
-              <div className="donut-center">
-                <span className="donut-label">All Platforms</span>
+              <div className="donut-center-ars">
+                <Target size={24} className="donut-icon-ars" />
               </div>
             </div>
             
-            <div className="sentiment-legend">
-              <div className="legend-item">
-                <div className="legend-color positive"></div>
-                <span className="legend-label">Positive</span>
-                <span className="legend-value">{percentages.positive}%</span>
+            <div className="legend-container-ars">
+              <div className="legend-item-ars">
+                <div className="legend-dot-ars positive-dot-ars"></div>
+                <span className="legend-label-ars">Positive</span>
+                <span className="legend-value-ars">{percentages.positive}%</span>
               </div>
-              <div className="legend-item">
-                <div className="legend-color negative"></div>
-                <span className="legend-label">Negative</span>
-                <span className="legend-value">{percentages.negative}%</span>
+              <div className="legend-item-ars">
+                <div className="legend-dot-ars negative-dot-ars"></div>
+                <span className="legend-label-ars">Negative</span>
+                <span className="legend-value-ars">{percentages.negative}%</span>
               </div>
-              <div className="legend-item">
-                <div className="legend-color neutral"></div>
-                <span className="legend-label">Neutral</span>
-                <span className="legend-value">{percentages.neutral}%</span>
+              <div className="legend-item-ars">
+                <div className="legend-dot-ars neutral-dot-ars"></div>
+                <span className="legend-label-ars">Neutral</span>
+                <span className="legend-value-ars">{percentages.neutral}%</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Sentiment Trend */}
-        <div className="chart-card">
-          <div className="chart-header">
-            <h2 className="chart-title">Sentiment Over Time</h2>
+        {/* Top Rated Products */}
+        <div className="card-ars products-card-ars">
+          <div className="card-header-ars">
+            <h2 className="card-title-ars">Top Rated Products</h2>
           </div>
-          <div className="trend-chart">
-            {sentimentTrend.map((data, index) => (
-              <div key={index} className="trend-bar-group">
-                <div className="trend-bars">
-                  <div 
-                    className="trend-bar positive" 
-                    style={{ height: `${(data.positive / 1000) * 100}%` }}
-                    title={`Positive: ${data.positive}`}
-                  ></div>
-                  <div 
-                    className="trend-bar negative" 
-                    style={{ height: `${(data.negative / 1000) * 100}%` }}
-                    title={`Negative: ${data.negative}`}
-                  ></div>
-                  <div 
-                    className="trend-bar neutral" 
-                    style={{ height: `${(data.neutral / 1000) * 100}%` }}
-                    title={`Neutral: ${data.neutral}`}
-                  ></div>
+          <div className="products-list-ars">
+            {topProducts.map((product, index) => (
+              <div 
+                key={product.id} 
+                className="product-item-ars"
+                onClick={() => navigate(`/app/product/${product.id}`)}
+              >
+                <div className="product-rank-ars">{index + 1}</div>
+                <div className="product-info-ars">
+                  <h4 className="product-name-ars">{product.name}</h4>
+                  <div className="product-meta-ars">
+                    <span className="product-platform-ars">{product.platform}</span>
+                    <span className="product-reviews-ars">{product.numberOfReviews} reviews</span>
+                  </div>
                 </div>
-                <span className="trend-label">{data.month}</span>
+                <div className="product-rating-ars">
+                  <div className="rating-stars-ars">
+                    {renderStars(product.starRating)}
+                  </div>
+                  <span className="rating-value-ars">{product.starRating.toFixed(1)}</span>
+                </div>
               </div>
             ))}
           </div>
@@ -277,56 +351,53 @@ function DashboardPage() {
       </div>
 
       {/* Platform Performance */}
-      <div className="platform-section">
-        <div className="section-header">
-          <h2 className="section-title">Platform Performance</h2>
+      <div className="platform-section-ars">
+        <div className="section-header-ars">
+          <h2 className="section-title-ars">Platform Performance</h2>
         </div>
-        <div className="platform-grid">
-          {platformStats.map((platform, index) => (
-            <div key={index} className="platform-card">
-              <div className="platform-icon">
-                <Globe />
-              </div>
-              <h3 className="platform-name">{platform.platform}</h3>
-              <div className="platform-stats">
-                <div className="platform-stat">
-                  <span className="platform-stat-label">Products</span>
-                  <span className="platform-stat-value">{platform.products}</span>
-                </div>
-                <div className="platform-stat">
-                  <span className="platform-stat-label">Reviews</span>
-                  <span className="platform-stat-value">{platform.totalReviews.toLocaleString()}</span>
-                </div>
-                <div className="platform-stat">
-                  <span className="platform-stat-label">Avg Rating</span>
-                  <span className="platform-stat-value">{platform.avgRating}</span>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+        <div className="platform-grid-ars">
+          {platformStats.map((platform, index) => {
+            const platformTotal = platform.positiveReviews + platform.negativeReviews + platform.neutralReviews;
+            const platformPositivePct = platformTotal > 0 
+              ? ((platform.positiveReviews / platformTotal) * 100).toFixed(1) 
+              : 0;
+            const platformNegativePct = platformTotal > 0 
+              ? ((platform.negativeReviews / platformTotal) * 100).toFixed(1) 
+              : 0;
 
-      {/* Recent Activity */}
-      <div className="recent-activity">
-        <div className="section-header">
-          <h2 className="section-title">Recent Products</h2>
-        </div>
-        <div className="activity-list">
-          {recentReviews.map((review) => (
-            <div key={review.id} className="activity-item">
-              <div className="activity-icon">
-                <MessageSquare />
+            return (
+              <div key={index} className="platform-card-ars">
+                <div className="platform-icon-ars">
+                  <Globe />
+                </div>
+                <h3 className="platform-name-ars">{platform.platform}</h3>
+                <div className="platform-stats-ars">
+                  <div className="platform-stat-ars">
+                    <span className="platform-stat-label-ars">Products</span>
+                    <span className="platform-stat-value-ars">{platform.products}</span>
+                  </div>
+                  <div className="platform-stat-ars">
+                    <span className="platform-stat-label-ars">Reviews</span>
+                    <span className="platform-stat-value-ars">{platform.totalReviews.toLocaleString()}</span>
+                  </div>
+                  <div className="platform-stat-ars">
+                    <span className="platform-stat-label-ars">Avg Rating</span>
+                    <span className="platform-stat-value-ars">{platform.avgRating}</span>
+                  </div>
+                </div>
+                <div className="sentiment-bar-ars">
+                  <div 
+                    className="sentiment-positive-ars" 
+                    style={{ width: `${platformPositivePct}%` }}
+                  ></div>
+                  <div 
+                    className="sentiment-negative-ars" 
+                    style={{ width: `${platformNegativePct}%` }}
+                  ></div>
+                </div>
               </div>
-              <div className="activity-content">
-                <h4 className="activity-title">{review.name}</h4>
-                <p className="activity-description">{review.platform} • {review.numberOfReviews} reviews</p>
-              </div>
-              <div className="activity-rating">
-                <span className="rating-badge">{review.starRating}</span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

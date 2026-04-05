@@ -1,0 +1,696 @@
+/* ========================================
+   Analysis Details Enhanced Styles
+   Color Scheme:
+   - Light: #EEEEEE
+   - Primary: #7c3aed (Purple)
+   - Secondary: #393E46
+   - Dark: #222831
+   - Accent: #00ADB5
+======================================== */
+
+/* Global Container */
+.product-details-page-purple {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #222831 0%, #2c3440 100%);
+  color: #EEEEEE;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  padding: 90px 0 60px;
+}
+
+.product-details-container-purple {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 40px;
+  top: 30px;
+  position: relative;
+}
+
+/* ========================================
+   Back Button
+======================================== */
+.back-button-purple {
+  position: sticky;
+  top: 20px;
+  left: 0;
+  z-index: 100;
+  background: rgba(57, 62, 70, 0.9);
+  border: 1px solid rgba(124, 58, 237, 0.3);
+  color: #EEEEEE;
+  padding: 12px 24px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.3s ease;
+  backdrop-filter: blur(10px);
+  margin-bottom: 30px;
+}
+
+.back-button-purple:hover {
+  background: rgba(124, 58, 237, 0.2);
+  border-color: #7c3aed;
+  transform: translateX(-5px);
+}
+
+/* ========================================
+   Modal Content Wrapper
+======================================== */
+.modal-content-products {
+  background: linear-gradient(145deg, #393E46, #2f3338);
+  border-radius: 24px;
+  padding: 40px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  position: relative;
+  overflow: hidden;
+}
+
+.modal-content-products::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #7c3aed, #a78bfa, #7c3aed);
+  background-size: 200% 100%;
+  animation: shimmer 3s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+/* ========================================
+   Product Details Section
+======================================== */
+.product-details-section {
+  margin-bottom: 50px;
+}
+
+.product-info-shop-wrapper-purple {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+
+.modal-info-section-purple h2 {
+  font-size: 3rem;
+  font-weight: 700;
+  margin: 0 0 20px 0;
+  background: linear-gradient(135deg, #EEEEEE, #7c3aed);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  line-height: 1.2;
+}
+
+/* Badges */
+.modal-badges-purple {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.modal-category-badge-purple,
+.modal-platform-badge-purple {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.modal-category-badge-purple {
+  background: #EEEEEE;
+  color: #222831;
+  border: 1px solid #222831;
+}
+
+.modal-platform-badge-purple {
+  background: #222831;
+  color: #EEEEEE;
+  border: 1px solid rgba(238, 238, 238, 0.3);
+}
+
+/* Rating Section */
+.product-rating-purple {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 15px 20px;
+  background: rgba(34, 40, 49, 0.5);
+  border-radius: 15px;
+  border: 1px solid rgba(238, 238, 238, 0.1);
+  margin-bottom: 20px;
+}
+
+.rating-text-purple {
+  font-size: 1.8rem;
+  font-weight: 700;
+  color: #EEEEEE;
+}
+
+.stars-container-purple {
+  display: flex;
+  gap: 4px;
+}
+
+.star-icon {
+  width: 20px;
+  height: 20px;
+  transition: all 0.3s ease;
+}
+
+.star-icon.filled {
+  fill: #FFD700;
+  filter: drop-shadow(0 0 3px rgba(255, 215, 0, 0.5));
+}
+
+.star-icon.empty {
+  fill: #393E46;
+}
+
+.review-count-purple {
+  color: rgba(238, 238, 238, 0.7);
+  font-size: 14px;
+}
+
+/* ========================================
+   Charts Wrapper
+======================================== */
+.charts-wrapper {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 30px;
+  margin-bottom: 50px;
+}
+
+/* Chart Containers */
+.sentiment-chart-container,
+.aspect-chart-container {
+  background: linear-gradient(145deg, rgba(45, 51, 59, 0.95), rgba(42, 47, 54, 0.98));
+  padding: 30px;
+  border-radius: 20px;
+  box-shadow: 
+    0 10px 40px rgba(0, 0, 0, 0.25),
+    0 0 0 1px rgba(124, 58, 237, 0.1);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.sentiment-chart-container::before,
+.aspect-chart-container::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #7c3aed, #a78bfa, #7c3aed);
+  background-size: 200% 100%;
+  animation: slideGradient 4s ease-in-out infinite;
+}
+
+@keyframes slideGradient {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.sentiment-chart-container:hover,
+.aspect-chart-container:hover {
+  transform: translateY(-5px);
+  box-shadow: 
+    0 20px 50px rgba(0, 0, 0, 0.3),
+    0 0 0 1px rgba(124, 58, 237, 0.2);
+}
+
+.sentiment-chart-container h4,
+.aspect-chart-container h4 {
+  font-size: 1.4rem;
+  color: #EEEEEE;
+  margin: 0 0 8px 0;
+  font-weight: 600;
+}
+
+.italic {
+  color: rgba(238, 238, 238, 0.5);
+  font-size: 14px;
+  font-style: italic;
+  margin: 0 0 20px 0;
+}
+
+.chart-inner {
+  height: 400px;
+  margin-top: 20px;
+}
+
+/* ========================================
+   Keywords Section
+======================================== */
+.keywords-section-purple {
+  background: linear-gradient(145deg, rgba(45, 51, 59, 0.95), rgba(42, 47, 54, 0.98));
+  padding: 30px;
+  border-radius: 20px;
+  margin-bottom: 50px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+  position: relative;
+  overflow: hidden;
+}
+
+.keywords-section-purple::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #7c3aed, #a78bfa, #7c3aed);
+  background-size: 200% 100%;
+  animation: slideGradient 4s ease-in-out infinite;
+}
+
+.keywords-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 25px;
+}
+
+.keywords-header h4 {
+  font-size: 1.4rem;
+  color: #EEEEEE;
+  margin: 0 0 8px 0;
+  font-weight: 600;
+}
+
+.keywords-subtitle {
+  color: rgba(238, 238, 238, 0.5);
+  font-size: 14px;
+  font-style: italic;
+  margin: 0;
+}
+
+.keywords-filter {
+  padding: 10px 20px;
+  background: rgba(34, 40, 49, 0.6);
+  border: 1px solid rgba(238, 238, 238, 0.2);
+  border-radius: 10px;
+  color: #EEEEEE;
+  font-size: 13px;
+  cursor: pointer;
+  outline: none;
+  transition: all 0.3s ease;
+}
+
+.keywords-filter:hover {
+  background: rgba(124, 58, 237, 0.2);
+  border-color: #7c3aed;
+}
+
+.keywords-display-box {
+  min-height: 200px;
+  padding: 20px;
+  background: rgba(34, 40, 49, 0.3);
+  border-radius: 15px;
+  border: 1px solid rgba(238, 238, 238, 0.1);
+}
+
+.keywords-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 15px;
+  align-items: center;
+  justify-content: center;
+}
+
+.keyword-badge {
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  cursor: default;
+  display: inline-block;
+}
+
+.keywords-cloud.positive .keyword-badge {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(16, 185, 129, 0.1));
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.keywords-cloud.negative .keyword-badge {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.2), rgba(239, 68, 68, 0.1));
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.keyword-badge:hover {
+  transform: scale(1.05);
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.2);
+}
+
+.keywords-loading,
+.chart-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  gap: 15px;
+}
+
+.no-keywords {
+  text-align: center;
+  padding: 40px;
+  color: rgba(238, 238, 238, 0.5);
+  font-size: 14px;
+}
+
+/* ========================================
+   Star Rating Sentiment Container
+======================================== */
+.star-rating-sentiment-container {
+  background: linear-gradient(145deg, rgba(45, 51, 59, 0.95), rgba(42, 47, 54, 0.98));
+  padding: 30px;
+  border-radius: 20px;
+  margin-bottom: 50px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+  position: relative;
+  overflow: hidden;
+}
+
+.star-rating-sentiment-container::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #7c3aed, #a78bfa, #7c3aed);
+  background-size: 200% 100%;
+  animation: slideGradient 4s ease-in-out infinite;
+}
+
+.star-rating-sentiment-container h4 {
+  font-size: 1.4rem;
+  color: #EEEEEE;
+  margin: 0 0 8px 0;
+  font-weight: 600;
+}
+
+/* ========================================
+   Reviews Section
+======================================== */
+.reviews-section-purple {
+  background: linear-gradient(145deg, rgba(45, 51, 59, 0.95), rgba(42, 47, 54, 0.98));
+  padding: 40px;
+  border-radius: 20px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+  position: relative;
+  overflow: hidden;
+}
+
+.reviews-section-purple::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #7c3aed, #a78bfa, #7c3aed);
+  background-size: 200% 100%;
+  animation: slideGradient 4s ease-in-out infinite;
+}
+
+.reviews-section-purple h3 {
+  font-size: 2rem;
+  color: #EEEEEE;
+  margin: 0 0 10px 0;
+  font-weight: 700;
+}
+
+/* Filter Buttons */
+.review-filters-buttons {
+  margin-bottom: 30px;
+}
+
+.review-filters-buttons button {
+  transition: all 0.3s ease;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.review-filters-buttons button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.3);
+}
+
+/* Reviews List */
+.reviews-list-purple {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.review-item-purple {
+  background: linear-gradient(145deg, #393E46, #303439);
+  padding: 25px;
+  border-radius: 16px;
+  border-left: 4px solid #7c3aed;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+}
+
+.review-item-purple:hover {
+  transform: translateX(8px);
+  box-shadow: 0 8px 25px rgba(124, 58, 237, 0.2);
+}
+
+.review-header-purple {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 15px;
+}
+
+.reviewer-info-purple {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.reviewer-avatar-purple {
+  width: 48px;
+  height: 48px;
+  background: linear-gradient(135deg, #7c3aed, #a78bfa);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  box-shadow: 0 4px 10px rgba(124, 58, 237, 0.3);
+}
+
+.reviewer-name-purple {
+  font-weight: 600;
+  color: #EEEEEE;
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+
+.review-date-purple {
+  font-size: 13px;
+  color: rgba(238, 238, 238, 0.5);
+}
+
+.review-body-purple {
+  position: relative;
+}
+
+.review-text-purple {
+  color: rgba(238, 238, 238, 0.9);
+  line-height: 1.8;
+  font-size: 15px;
+  margin: 0;
+  padding-left: 20px;
+  position: relative;
+}
+
+.review-text-purple::before {
+  content: '"';
+  position: absolute;
+  left: 0;
+  top: -10px;
+  font-size: 40px;
+  color: rgba(124, 58, 237, 0.2);
+  font-family: Georgia, serif;
+}
+
+/* Sentiment Badges */
+.sentiment-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: 15px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+/* ========================================
+   Loading States
+======================================== */
+.loading-container-purple1 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  background: linear-gradient(135deg, #222831, #2c3440);
+  gap: 20px;
+}
+
+.spinner-large1,
+.spinner-small {
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+.spinner-large1{
+  width: 60px;
+  height: 60px;
+  border: 4px solid rgba(124, 58, 237, 0.2);
+  border-top-color: #7c3aed;
+}
+
+.spinner-small {
+  width: 40px;
+  height: 40px;
+  border: 3px solid rgba(124, 58, 237, 0.2);
+  border-top-color: #7c3aed;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.loading-container-purple1 p {
+  color: #7c3aed;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 1px;
+}
+
+/* ========================================
+   Responsive Design
+======================================== */
+@media (max-width: 1200px) {
+  .charts-wrapper {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .product-details-container-purple {
+    padding: 0 20px;
+  }
+
+  .modal-content-products {
+    padding: 30px 20px;
+  }
+
+  .modal-info-section-purple h2 {
+    font-size: 2rem;
+  }
+
+  .charts-wrapper {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .product-rating-purple {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .keywords-header {
+    flex-direction: column;
+    gap: 15px;
+  }
+
+  .keywords-filter {
+    width: 100%;
+  }
+
+  .review-header-purple {
+    flex-direction: column;
+    gap: 15px;
+  }
+
+  .review-filters-buttons > div {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .review-filters-buttons button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .modal-info-section-purple h2 {
+    font-size: 1.5rem;
+  }
+
+  .sentiment-chart-container,
+  .aspect-chart-container,
+  .keywords-section-purple,
+  .star-rating-sentiment-container,
+  .reviews-section-purple {
+    padding: 20px;
+  }
+
+  .keywords-cloud {
+    gap: 10px;
+  }
+
+  .keyword-badge {
+    font-size: 14px !important;
+    padding: 6px 12px;
+  }
+}
+
+/* ========================================
+   Animations
+======================================== */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.product-details-page-purple {
+  animation: fadeIn 0.6s ease-out forwards;
+}
+
+.review-item-purple {
+  animation: fadeIn 0.4s ease-out forwards;
+  animation-delay: calc(var(--item-index, 0) * 0.05s);
+}
+  
