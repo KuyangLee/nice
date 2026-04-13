@@ -43,12 +43,9 @@ function ProductsPage() {
   const fetchProducts = async () => {
     try {
       setLoading(true);
-      const querySnapshot = await getDocs(collection(db, "products"));
-      const productsData = [];
-      querySnapshot.forEach((doc) => {
-        productsData.push({ id: doc.id, ...doc.data() });
-      });
-      setProducts(productsData);
+      const res = await fetch("http://localhost:8000/all_products");
+      const data = await res.json();
+      setProducts(data.products || []);
     } catch (error) {
       console.error("Error fetching products:", error);
       alert("Failed to load products");
@@ -59,12 +56,9 @@ function ProductsPage() {
 
   const fetchShops = async () => {
     try {
-      const querySnapshot = await getDocs(collection(db, "shops"));
-      const shopsData = [];
-      querySnapshot.forEach((doc) => {
-        shopsData.push({ id: doc.id, ...doc.data() });
-      });
-      setShops(shopsData);
+      const res = await fetch("http://localhost:8000/all_shops");
+      const data = await res.json();
+      setShops(data.shops || []);
     } catch (error) {
       console.error("Error fetching shops:", error);
     }
@@ -107,21 +101,19 @@ function ProductsPage() {
           ...productData,
           updatedAt: serverTimestamp()
         });
-        setProducts(products.map(p => 
-          p.id === editingProduct.id ? { ...productData, id: p.id } : p
-        ));
         alert("Product updated successfully!");
       } else {
         // Add new product
-        const docRef = await addDoc(collection(db, "products"), {
+        await addDoc(collection(db, "products"), {
           ...productData,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
         });
-        setProducts([...products, { ...productData, id: docRef.id }]);
         alert("Product added successfully!");
       }
       setShowCrudModal(false);
+      // Re-fetch products from the backend so it can parse the new CSV
+      await fetchProducts();
     } catch (error) {
       console.error("Error saving product:", error);
       alert("Failed to save product. Please try again.");
@@ -129,8 +121,12 @@ function ProductsPage() {
   };
 
   const filteredProducts = products.filter(product => {
-    const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         product.description.toLowerCase().includes(searchQuery.toLowerCase());
+    const query = searchQuery.toLowerCase();
+    const productName = product.name || '';
+    const productDesc = product.description || '';
+    
+    const matchesSearch = productName.toLowerCase().includes(query) ||
+                          productDesc.toLowerCase().includes(query);
     const matchesPlatform = filterPlatform === 'All' || product.platform === filterPlatform;
     return matchesSearch && matchesPlatform;
   });
@@ -162,10 +158,6 @@ function ProductsPage() {
             </div>
           </div>
         </div>
-        <button className="add-product-btn" onClick={handleAddProduct}>
-          <Plus className="btn-icon" />
-          Add Product
-        </button>
       </header>
 
       {/* Filters Section */}
@@ -270,72 +262,42 @@ function ProductsPage() {
 }
 
 // CRUD Modal Component
-function ProductCrudModal({ product, shops, onClose, onSave, storage }) {
-  const [formData, setFormData] = useState({
-    name: product?.name || '',
-    description: product?.description || '',
-    platform: product?.platform || 'Amazon',
-    category: product?.category || 'Electronics',
-    shopId: product?.shopId || '',
-    image: product?.image || '',
-    dataFile: null
-  });
-
-  const [imagePreview, setImagePreview] = useState(product?.image || '');
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
-  };
-
-  const handleImageChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImagePreview(reader.result);
-        setFormData(prev => ({ ...prev, image: reader.result }));
-      };
-      reader.readAsDataURL(file);
-    }
-  };
+function ProductCrudModal({ product, onClose, onSave, storage }) {
+  const [dataFile, setDataFile] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     try {
-      let fileURL = null;
-      let fileName = null;
-      let fileType = null;
+      let fileURL = product?.fileURL || null;
+      let fileName = product?.fileName || null;
+      let fileType = product?.fileType || null;
 
-      if (formData.dataFile) {
-        const file = formData.dataFile;
-        const storageRef = ref(storage, `product_files/${file.name}`);
-        await uploadBytes(storageRef, file);
+      if (dataFile) {
+        setIsUploading(true);
+        const storageRef = ref(storage, `product_files/${dataFile.name}`);
+        await uploadBytes(storageRef, dataFile);
         fileURL = await getDownloadURL(storageRef);
-        fileName = file.name;
-        fileType = file.type;
+        fileName = dataFile.name;
+        fileType = dataFile.type;
+      } else if (!fileURL) {
+        alert("Please select a file to upload.");
+        return;
       }
 
       const productDataToSave = {
-        name: formData.name,
-        description: formData.description,
-        platform: formData.platform,
-        category: formData.category,
-        shopId: formData.shopId,
-        image: formData.image,
         fileURL,
         fileName,
         fileType,
       };
 
-      onSave(productDataToSave);
+      await onSave(productDataToSave);
     } catch (error) {
       console.error("Error uploading file:", error);
       alert("File upload failed. Please try again.");
+    } finally {
+      setIsUploading(false);
     }
   };
 
@@ -343,139 +305,41 @@ function ProductCrudModal({ product, shops, onClose, onSave, storage }) {
     <div className="modal-overlay" onClick={onClose}>
       <div className="crud-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>{product ? 'Edit Product' : 'Add New Product'}</h2>
+          <h2>{product ? 'Edit Product File' : 'Upload Product CSV'}</h2>
           <button className="close-btn" onClick={onClose}>×</button>
         </div>
 
         <form onSubmit={handleSubmit} className="crud-form">
-          <div className="form-row">
-            <div className="image-upload-section">
-              <label className="form-label">Product Image</label>
-              <div className="image-upload-container">
-                {imagePreview ? (
-                  <img src={imagePreview} alt="Preview" className="image-preview" />
-                ) : (
-                  <div className="image-placeholder">
-                    <Plus className="placeholder-icon" />
-                    <span>Upload Image</span>
-                  </div>
-                )}
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageChange}
-                  className="file-input"
-                  id="image-upload"
-                />
-                <label htmlFor="image-upload" className="upload-label">
-                  Choose Image
-                </label>
-              </div>
-            </div>
-
-            <div className="form-fields">
-              <div className="form-group">
-                <label className="form-label">Product Name *</label>
-                <input
-                  type="text"
-                  name="name"
-                  value={formData.name}
-                  onChange={handleChange}
-                  className="form-input"
-                  required
-                  placeholder="Enter product name"
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Platform *</label>
-                <select
-                  name="platform"
-                  value={formData.platform}
-                  onChange={handleChange}
-                  className="form-select"
-                  required
-                >
-                  <option value="Amazon">Amazon</option>
-                  <option value="Yelp">Yelp</option>
-                  <option value="Steam">Steam</option>
-                  <option value="Shopee">Shopee</option>
-                  <option value="Lazada">Lazada</option>
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Category</label>
-                <input
-                  type="text"
-                  name="category"
-                  value={formData.category}
-                  onChange={handleChange}
-                  className="form-input"
-                  placeholder="e.g., Electronics"
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Shop</label>
-                <select
-                  name="shopId"
-                  value={formData.shopId}
-                  onChange={handleChange}
-                  className="form-select"
-                >
-                  <option value="">Select a shop (optional)</option>
-                  {shops.length === 0 ? (
-                    <option value="" disabled>No shops available</option>
-                  ) : (
-                    shops.map((shop) => (
-                      <option key={shop.id} value={shop.id}>
-                        {shop.shopName} - {shop.platform}
-                      </option>
-                    ))
-                  )}
-                </select>
-                {shops.length === 0 && (
-                  <p className="helper-text">No shops added yet. Add a shop first to select it here.</p>
-                )}
-              </div>
-            </div>
-          </div>
+          <p className="helper-text" style={{ marginBottom: "20px" }}>
+            All product metadata (name, images, shop details, etc.) will be automatically extracted from the uploaded CSV file.
+          </p>
 
           <div className="form-group">
-            <label className="form-label">Description</label>
-            <textarea
-              name="description"
-              value={formData.description}
-              onChange={handleChange}
-              className="form-textarea"
-              rows="3"
-              placeholder="Enter product description"
-            />
-          </div>
-
-          {/* File Upload Section */}
-          <div className="form-group">
-            <label className="form-label">Upload Data File (CSV or JSON)</label>
+            <label className="form-label">Upload Data File (CSV)</label>
             <input
               type="file"
-              accept=".csv, application/json"
-              onChange={(e) => setFormData(prev => ({ ...prev, dataFile: e.target.files[0] }))}
+              accept=".csv"
+              onChange={(e) => setDataFile(e.target.files[0])}
               className="form-input"
             />
-            {formData.dataFile && (
+            {dataFile && (
               <p className="helper-text">
-                Selected file: <strong>{formData.dataFile.name}</strong>
+                Selected file: <strong>{dataFile.name}</strong>
+              </p>
+            )}
+            {!dataFile && product?.fileName && (
+              <p className="helper-text">
+                Current file: <strong>{product.fileName}</strong>
               </p>
             )}
           </div>
 
           <div className="modal-actions">
-            <button type="button" className="btn-cancel" onClick={onClose}>
+            <button type="button" className="btn-cancel" onClick={onClose} disabled={isUploading}>
               Cancel
             </button>
-            <button type="submit" className="btn-save">
-              {product ? 'Update Product' : 'Add Product'}
+            <button type="submit" className="btn-save" disabled={isUploading}>
+              {isUploading ? 'Uploading...' : (product ? 'Update Product' : 'Add Product')}
             </button>
           </div>
         </form>

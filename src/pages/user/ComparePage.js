@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Check, Search, Star, ArrowRight, ShoppingBag, X, Plus, Minus, Filter } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../../firebase';
-import { collection, getDocs } from 'firebase/firestore';
 import './ComparePage.css';
 
 function ComparePage() {
@@ -17,13 +16,12 @@ function ComparePage() {
   const [selectedPlatforms, setSelectedPlatforms] = useState([]);
   const [selectedCategories, setSelectedCategories] = useState([]);
   
-  // Platform icon mapping
   const platformIcons = {
-    'Shopee': '/Icons/IconShopee.png',
-    'Lazada': '/Icons/IconLazada.png',
-    'Amazon': '/Icons/IconAmazon.png',
-    'Yelp': '/Icons/IconYelp.png',
-    'Steam': '/Icons/IconSteam.png'
+    'Shopee': '/shopee.png',
+    'Lazada': '/Lazada.png',
+    'Amazon': '/Amazon.png',
+    'Yelp': '/Yelp.png',
+    'Steam': '/icons/IconSteam.png'
   };
   
   // Pagination state
@@ -34,50 +32,13 @@ function ComparePage() {
   const fetchProducts = useCallback(async () => {
     setLoadingProducts(true);
     try {
-      const querySnapshot = await getDocs(collection(db, "products"));
-      const productsList = querySnapshot.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
+      const res = await fetch("http://localhost:8000/all_products");
+      const data = await res.json();
+      const updated = (data.products || []).map((p) => ({
+        ...p,
+        numberOfReviews: p.totalReviews || 0,
+        starRating: p.starRating || 0,
       }));
-
-      // Fetch stats for each product
-      const updated = await Promise.all(
-        productsList.map(async (product) => {
-          let numberOfReviews = 0;
-          let starRating = 0;
-
-          try {
-            const res1 = await fetch(
-              `http://localhost:8000/predict_sentiment?name=${encodeURIComponent(
-                product.name
-              )}`
-            );
-            const json1 = await res1.json();
-            numberOfReviews = json1.total_reviews || 0;
-          } catch {
-            numberOfReviews = 0;
-          }
-
-          try {
-            const res2 = await fetch(
-              `http://localhost:8000/product_stats?name=${encodeURIComponent(
-                product.name
-              )}`
-            );
-            const json2 = await res2.json();
-            starRating = json2.average_rating || 0;
-          } catch {
-            starRating = 0;
-          }
-
-          return {
-            ...product,
-            numberOfReviews,
-            starRating,
-          };
-        })
-      );
-
       setProducts(updated);
     } catch (error) {
       console.error("Error fetching products:", error);
@@ -102,7 +63,7 @@ function ComparePage() {
         selectedPlatforms.length === 0 || selectedPlatforms.includes(product.platform);
       
       const matchesCategory =
-        selectedCategories.length === 0 || selectedCategories.includes(product.category);
+        selectedCategories.length === 0 || (product.category && product.category.split(',').map(c => c.trim()).some(c => selectedCategories.includes(c)));
       
       return matchesSearch && matchesPlatform && matchesCategory;
     });
@@ -114,7 +75,7 @@ function ComparePage() {
   );
 
   const categories = useMemo(
-    () => [...new Set(products.map((p) => p.category).filter(Boolean))],
+    () => [...new Set(products.flatMap((p) => (p.category ? p.category.split(',').map(c => c.trim()) : [])).filter(Boolean))],
     [products]
   );
 

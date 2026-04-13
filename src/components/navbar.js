@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
 import { auth } from '../firebase';
+import { useAuth } from '../contexts/AuthContext';
 import {
   MessageSquare,
   User,
@@ -17,6 +18,7 @@ import './navbar.css';
 function Navbar() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { currentUser } = useAuth();
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -128,6 +130,11 @@ function Navbar() {
           {/* Profile Dropdown */}
           {showProfileDropdown && (
             <div className="profile-dropdown active">
+              {currentUser && (
+                <div className="profile-dropdown-header">
+                  <p className="user-email-nav">{currentUser.email}</p>
+                </div>
+              )}
               <button 
                 className="profile-dropdown-item"
                 onClick={handleSignOut}

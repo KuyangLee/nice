@@ -488,27 +488,73 @@
       color: #EEEEEE;
     }
 
-    .description-boxies {
-      background: rgba(34, 40, 49, 0.5);
-      padding: 25px;
+    /* Description Accordion */
+    .description-accordionies {
       max-width: 850px;
-      border-radius: 15px;
       margin-bottom: 30px;
       margin-left: -8rem;
-      border: 1px solid rgba(238, 238, 238, 0.431);
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(238, 238, 238, 0.15);
+      transition: all 0.3s ease;
     }
 
-    .description-boxies h3 {
-      color: #eeeeee;
-      margin: 0 0 10px 0;
-      font-size: 1.2rem;
-      font-weight: 600;
+    .description-accordionies:hover {
+      border-color: rgba(238, 238, 238, 0.25);
     }
 
-    .description-boxies p {
+    .description-toggleies {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 22px;
+      background: #2a2f36;
+      border: none;
+      color: #EEEEEE;
+      font-size: 0.95rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .description-toggleies:hover {
+      background: #313840;
+    }
+
+    .description-chevronies {
+      color: rgba(238, 238, 238, 0.6);
+      transition: transform 0.3s ease;
+      flex-shrink: 0;
+    }
+
+    .description-chevronies.rotatedies {
+      transform: rotate(180deg);
+    }
+
+    .description-contentries {
+      padding: 18px 22px;
+      background: rgba(34, 40, 49, 0.6);
+      border-top: 1px solid rgba(238, 238, 238, 0.08);
+      animation: descSlideDownies 0.3s ease;
+    }
+
+    @keyframes descSlideDownies {
+      from {
+        opacity: 0;
+        max-height: 0;
+      }
+      to {
+        opacity: 1;
+        max-height: 500px;
+      }
+    }
+
+    .description-contentries p {
       line-height: 1.8;
       color: rgba(238, 238, 238, 0.726);
       margin: 0;
+      font-size: 0.9rem;
     }
 
     .shop-cardies {

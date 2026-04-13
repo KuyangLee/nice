@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Y Scraper</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', Arial, sans-serif;
+      width: 370px;
+      background: #1A0F0F;
+      color: #333;
+    }
+
+    .container {
+      background: #fff;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+      margin: 8px;
+    }
+
+    /* Header */
+    .header {
+      background: linear-gradient(135deg, #D32323 0%, #E8433A 60%, #FF6B6B 100%);
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .header-icon {
+      width: 42px;
+      height: 42px;
+      background: rgba(255, 255, 255, 0.25);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: 800;
+      color: #fff;
+      backdrop-filter: blur(4px);
+    }
+
+    .header-title {
+      font-size: 22px;
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: -0.3px;
+      font-style: italic;
+    }
+
+    .header-stars {
+      color: #FFD700;
+      font-size: 16px;
+      letter-spacing: 2px;
+    }
+
+    /* Sub Header */
+    .sub-header {
+      background: #AF1D1D;
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      color: rgba(255,255,255,0.85);
+      font-weight: 500;
+    }
+
+    .sub-header .check-icon {
+      color: #FFD700;
+      font-size: 14px;
+    }
+
+    .sub-header strong {
+      color: #fff;
+      font-weight: 700;
+    }
+
+    /* Content */
+    .content {
+      padding: 22px 20px;
+    }
+
+    /* Fieldset Style Sections */
+    .section {
+      border: 1.5px solid #F5CCCC;
+      border-radius: 12px;
+      padding: 20px 16px 16px;
+      position: relative;
+      margin-bottom: 16px;
+    }
+
+    .section-title {
+      position: absolute;
+      top: -10px;
+      left: 16px;
+      background: #fff;
+      padding: 0 8px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #D32323;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+
+    /* Checkbox Grid */
+    .checkbox-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .checkbox-grid label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border: 1.5px solid #e0e0e0;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: #666;
+      transition: all 0.2s ease;
+      user-select: none;
+    }
+
+    .checkbox-grid label:hover {
+      border-color: #F5A0A0;
+      background: #FFF5F5;
+    }
+
+    .checkbox-grid label.checked {
+      border-color: #D32323;
+      background: #FFECEC;
+      color: #B71C1C;
+      font-weight: 700;
+    }
+
+    .checkbox-grid label.full-width {
+      grid-column: 1 / -1;
+      max-width: calc(50% - 4px);
+    }
+
+    /* Custom Checkboxes */
+    .checkbox-grid input[type="checkbox"] {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      border: 2px solid #ccc;
+      border-radius: 4px;
+      cursor: pointer;
+      flex-shrink: 0;
+      position: relative;
+      transition: all 0.2s ease;
+    }
+
+    .checkbox-grid input[type="checkbox"]:checked {
+      background: #D32323;
+      border-color: #D32323;
+    }
+
+    .checkbox-grid input[type="checkbox"]:checked::after {
+      content: '✓';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    /* Buttons */
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .btn-scrape {
+      flex: 1;
+      padding: 13px;
+      background: #232323;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 700;
+      font-family: 'Inter', sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.2s ease;
+    }
+
+    .btn-scrape:hover {
+      background: #444;
+    }
+
+    .btn-scrape .btn-icon {
+      font-size: 16px;
+      opacity: 0.7;
+    }
+
+    .btn-clear {
+      padding: 13px 22px;
+      background: #232323;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 700;
+      font-family: 'Inter', sans-serif;
+      transition: all 0.2s ease;
+    }
+
+    .btn-clear:hover {
+      background: #c0392b;
+    }
+
+    /* Auto-Scrape Toggle */
+    .auto-scrape-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+      border: 1.5px solid #e8e8e8;
+      border-radius: 10px;
+      margin-bottom: 22px;
+    }
+
+    .toggle-switch {
+      position: relative;
+      width: 44px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .toggle-slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: #ccc;
+      border-radius: 24px;
+      transition: 0.3s ease;
+    }
+
+    .toggle-slider::before {
+      content: '';
+      position: absolute;
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      bottom: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: 0.3s ease;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+
+    .toggle-switch input:checked + .toggle-slider {
+      background: linear-gradient(135deg, #D32323, #E8433A);
+    }
+
+    .toggle-switch input:checked + .toggle-slider::before {
+      transform: translateX(20px);
+    }
+
+    .auto-scrape-text {
+      flex: 1;
+    }
+
+    .auto-scrape-text .title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #D32323;
+    }
+
+    .auto-scrape-text .title .icon {
+      color: #FF6B6B;
+    }
+
+    .auto-scrape-text .desc {
+      font-size: 11px;
+      color: #999;
+      margin-top: 2px;
+    }
+
+    /* Results */
+    #results {
+      width: 100%;
+      min-height: 130px;
+      border: none;
+      outline: none;
+      font-family: 'Inter', monospace;
+      font-size: 12px;
+      color: #444;
+      resize: vertical;
+      background: transparent;
+      line-height: 1.6;
+    }
+
+    #results::placeholder {
+      color: #bbb;
+      font-style: italic;
+      text-align: center;
+    }
+
+    /* Data Count */
+    .data-count {
+      font-size: 12px;
+      color: #888;
+      font-weight: 500;
+      text-align: right;
+      margin-top: 10px;
+    }
+
+    .data-count span {
+      color: #D32323;
+      font-weight: 800;
+    }
+
+    /* Export Button */
+    .btn-export {
+      display: none;
+      width: 100%;
+      padding: 13px;
+      background: #232323;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 700;
+      font-family: 'Inter', sans-serif;
+      transition: all 0.2s ease;
+      margin-top: 10px;
+      gap: 8px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-export:hover {
+      background: #444;
+    }
+
+    .btn-export .btn-icon {
+      margin-right: 6px;
+    }
+
+    /* Footer */
+    .footer {
+      background: #f8f8f8;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      border-top: 3px solid #FF9900;
+    }
+
+    .footer .footer-text {
+      font-size: 12px;
+      color: #888;
+      font-weight: 500;
+    }
+
+    .footer .footer-text .yelp-red {
+      color: #D32323;
+      font-weight: 800;
+      font-style: italic;
+    }
+
+    .footer .footer-text .dot {
+      margin: 0 4px;
+      color: #ccc;
+    }
+
+    .footer .footer-stars {
+      color: #D32323;
+      font-size: 12px;
+      letter-spacing: 2px;
+    }
+    /* Sentiview Auth UI */
+    #authView {
+      font-family: 'Inter', Arial, sans-serif;
+      width: 370px;
+      height: 100vh;
+      min-height: 500px;
+      background: #25262B;
+      color: #FFFFFF;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
+    }
+
+    .sv-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .sv-logo-box {
+      width: 40px;
+      height: 40px;
+      background: #1E1F22;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid #33353B;
+    }
+
+    .sv-logo-box svg {
+      width: 20px;
+      height: 20px;
+      color: #5865F2; /* Optional subtle accent for Sentiview */
+    }
+
+    .sv-title-group {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sv-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #FFFFFF;
+      letter-spacing: -0.2px;
+    }
+
+    .sv-subtitle {
+      font-size: 13px;
+      color: #A3A6AA;
+      font-weight: 500;
+    }
+
+    .sv-card {
+      background: #2B2D31;
+      border-radius: 12px;
+      padding: 20px;
+      border: 1px solid #383A40;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .sv-platform-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .sv-platform-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .sv-platform-icon {
+      width: 28px;
+      height: 28px;
+      background: #D32323;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-weight: 800;
+      font-size: 14px;
+    }
+
+    .sv-platform-label {
+      font-size: 14px;
+      color: #B5BAC1;
+      font-weight: 600;
+    }
+
+    .sv-platform-select {
+      background: #1E1F22;
+      border: 1px solid #383A40;
+      color: #FFFFFF;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 600;
+      font-family: inherit;
+      outline: none;
+      appearance: none;
+      cursor: pointer;
+      min-width: 130px;
+      background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      background-size: 14px;
+    }
+
+    .sv-form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sv-form-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: #B5BAC1;
+    }
+
+    .sv-input {
+      background: #1E1F22;
+      border: 1px solid #383A40;
+      color: #DBDEE1;
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .sv-input:focus {
+      border-color: #5865F2;
+    }
+
+    .sv-input::placeholder {
+      color: #5C5E66;
+    }
+
+    .sv-btn-connect {
+      background: transparent;
+      border: 1px solid #4E5058;
+      color: #FFFFFF;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s;
+      margin-top: 4px;
+    }
+
+    .sv-btn-connect:hover {
+      background: #383A40;
+    }
+    
+    .sv-btn-connect:active {
+      background: #2B2D31;
+    }
+
+    .sv-status {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #A3A6AA;
+      margin-top: 4px;
+    }
+
+    .sv-status-dot {
+      width: 8px;
+      height: 8px;
+      background: #80848E;
+      border-radius: 50%;
+    }
+
+    .sv-status-dot.connected {
+      background: #23A559;
+    }
+    
+    .sv-status.connected .sv-status-text {
+      color: #23A559;
+    }
+
+    .sv-helper-text {
+      font-size: 12px;
+      color: #B5BAC1;
+      text-align: center;
+      line-height: 1.4;
+      margin-top: 8px;
+      font-weight: 500;
+    }
+  </style>
+</head>
+
+<body>
+  <!-- Auth View -->
+  <div id="authView">
+    <div class="sv-header">
+      <div class="sv-logo-box">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#A3A6AA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+          <line x1="8" y1="21" x2="16" y2="21"></line>
+          <line x1="12" y1="17" x2="12" y2="21"></line>
+        </svg>
+      </div>
+      <div class="sv-title-group">
+        <div class="sv-title">Sentiview</div>
+        <div class="sv-subtitle">Browser Extension</div>
+      </div>
+    </div>
+
+    <div class="sv-card">
+      <div class="sv-platform-row">
+        <div class="sv-platform-left">
+          <div class="sv-platform-icon">Y</div>
+          <div class="sv-platform-label">Platform</div>
+        </div>
+        <select class="sv-platform-select" disabled>
+          <option>Yelp</option>
+        </select>
+      </div>
+
+      <div class="sv-form-group">
+        <div class="sv-form-label">Paste your API key from Sentiview admin</div>
+        <input type="text" id="svApiKeyInput" class="sv-input" placeholder="sv_yelp_xxxxxxxxxxxxxxxx" spellcheck="false" autocomplete="off">
+      </div>
+
+      <button id="svConnectBtn" class="sv-btn-connect">Connect to Sentiview</button>
+
+      <div class="sv-status" id="svStatusPill">
+        <div class="sv-status-dot" id="svStatusDot"></div>
+        <div class="sv-status-text" id="svStatusText">Not connected</div>
+      </div>
+
+      <div class="sv-helper-text">
+        Copy the API key from the admin page Tools section<br>and paste it above.
+      </div>
+    </div>
+  </div>
+
+  <div id="scraperView" class="container" style="display: none;">
+    <!-- Header -->
+    <div class="header">
+      <div class="header-left">
+        <div class="header-icon">Y</div>
+        <div class="header-title">Y Scraper</div>
+      </div>
+      <div class="header-stars">★★★★★</div>
+    </div>
+
+    <!-- Sub Header -->
+    <div class="sub-header">
+      <span class="check-icon">✓</span>
+      Data scraper for <strong>&nbsp;Yelp&nbsp;</strong> business listings & reviews
+    </div>
+
+    <div class="content">
+      <!-- Select Data Section -->
+      <div class="section">
+        <div class="section-title">SELECT DATA TO SCRAPE</div>
+        <div class="checkbox-grid">
+          <label><input type="checkbox" id="chk_businessName" checked /> Business Name</label>
+          <label><input type="checkbox" id="chk_rating" checked /> Rating</label>
+          <label><input type="checkbox" id="chk_reviewCount" checked /> Review Count</label>
+          <label><input type="checkbox" id="chk_category" /> Category</label>
+          <label><input type="checkbox" id="chk_address" /> Address</label>
+          <label><input type="checkbox" id="chk_phone" /> Phone Number</label>
+          <label><input type="checkbox" id="chk_website" /> Website</label>
+          <label><input type="checkbox" id="chk_hours" /> Hours</label>
+          <label><input type="checkbox" id="chk_priceRange" /> Price Range</label>
+          <label><input type="checkbox" id="chk_photos" /> Photos</label>
+          <label class="full-width"><input type="checkbox" id="chk_reviews" /> Reviews</label>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="btn-row">
+        <button id="scrapeBtn" class="btn-scrape"><span class="btn-icon">◉</span> Scrape Once</button>
+        <button id="clearBtn" class="btn-clear">Clear</button>
+      </div>
+
+      <!-- Auto-Scrape Toggle -->
+      <div class="auto-scrape-card">
+        <label class="toggle-switch">
+          <input type="checkbox" id="chk_autoScrape" />
+          <span class="toggle-slider"></span>
+        </label>
+        <div class="auto-scrape-text">
+          <div class="title"><span class="icon">⚡</span> Auto-Scrape</div>
+          <div class="desc">Detects new data when you scroll or click Next</div>
+        </div>
+      </div>
+
+      <!-- Results Section -->
+      <div class="section">
+        <div class="section-title">RESULTS</div>
+        <textarea id="results" rows="7" readonly placeholder="— awaiting scrape —"></textarea>
+        <div class="data-count" id="dataCount">Total Unique Data Retrieved: <span>0</span></div>
+      </div>
+
+      <!-- Export Button -->
+      <button id="exportCsvBtn" class="btn-export"><span class="btn-icon">⬇</span> Export to CSV</button>
+    </div>
+
+    <!-- Footer -->
+    <div class="footer">
+      <span class="footer-text"><span class="yelp-red">Yelp</span> Scraper Tool <span class="dot">·</span> v2.0</span>
+      <span class="footer-stars" style="cursor:pointer;" id="svLogoutBtn" title="Disconnect from Sentiview">⏻</span>
+    </div>
+  </div>
+
+  <script>
+    // Handle checkbox highlight states
+    document.querySelectorAll('.checkbox-grid label').forEach(label => {
+      const checkbox = label.querySelector('input[type="checkbox"]');
+      if (checkbox.checked) label.classList.add('checked');
+
+      checkbox.addEventListener('change', () => {
+        label.classList.toggle('checked', checkbox.checked);
+      });
+    });
+  </script>
+  <script src="popup.js"></script>
+
+</body>
+
+</html>

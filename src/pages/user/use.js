@@ -67,7 +67,7 @@ function UserProductsView() {
       productsList.map(async (product) => {
         try {
           const res = await fetch(
-            `http://localhost:8000/predict_sentiment?name=${encodeURIComponent(product.name)}`
+            `http://localhost:8000/predict_sentiment?name=${encodeURIComponent(product.id)}`
           );
           const json = await res.json();
           return { ...product, numberOfReviews: json.total_reviews || 0 };
@@ -102,13 +102,18 @@ function UserProductsView() {
       const matchesPlatform =
         filterPlatform === "All" || product.platform === filterPlatform;
       const matchesCategory =
-        filterCategory === "All" || product.category === filterCategory;
+        filterCategory === "All" || (product.category && product.category.split(',').map(c => c.trim()).includes(filterCategory));
       return matchesSearch && matchesPlatform && matchesCategory;
     });
   }, [products, searchQuery, filterPlatform, filterCategory]);
 
   const categories = useMemo(
-    () => ["All", ...new Set(products.map((p) => p.category).filter(Boolean))],
+    () => ["All", ...new Set(products.flatMap((p) => (p.category ? p.category.split(',').map(c => c.trim()) : [])).filter(Boolean))],
+    [products]
+  );
+
+  const platforms = useMemo(
+    () => ["All", ...new Set(products.map((p) => p.platform).filter(Boolean))],
     [products]
   );
 
@@ -127,7 +132,7 @@ function UserProductsView() {
     try {
       // Fetch sentiment summary
       const sentimentRes = await fetch(
-        `http://localhost:8000/predict_sentiment?name=${encodeURIComponent(product.name)}`
+        `http://localhost:8000/predict_sentiment?name=${encodeURIComponent(product.id)}`
       );
       const sentimentJson = await sentimentRes.json();
 
@@ -169,7 +174,7 @@ setProducts((prev) =>
 
       // Fetch trend
       const trendRes = await fetch(
-        `http://localhost:8000/sentiment_trend?name=${encodeURIComponent(product.name)}`
+        `http://localhost:8000/sentiment_trend?name=${encodeURIComponent(product.id)}`
       );
       const trendJson = await trendRes.json();
       setTrendData(trendJson);
@@ -307,11 +312,9 @@ setProducts((prev) =>
             className="filter-select-purple"
           >
             <option value="All">All Platforms</option>
-            <option value="Amazon">Amazon</option>
-            <option value="Yelp">Yelp</option>
-            <option value="Steam">Steam</option>
-            <option value="Shopee">Shopee</option>
-            <option value="Lazada">Lazada</option>
+            {platforms.filter(p => p !== 'All').map((plat) => (
+              <option key={plat} value={plat}>{plat}</option>
+            ))}
           </select>
           <select
             value={filterCategory}

@@ -41,13 +41,32 @@ class SentimentRules:
         'excellent', 'amazing', 'great', 'love', 'panalo',
         'ayos', 'satisfied', 'worth it', 'walang problema',
         'walang issue', 'legit', 'solid', 'petmalu', 'lupet',
-        'satisfied', 'recommend', 'satisfy'
+        'satisfied', 'recommend', 'satisfy', 'quality', 'affordable',
+        'thanks', 'magaling', 'mabuti', 'nice', 'good', 'fast',
+        'mabilis', 'maayos', 'sealed', 'well sealed', 'immediately',
+        'friendly', 'recommend', 'will order again', 'second time',
+        'thank', 'salamat', 'salute', 'masarap', 'malinis', 'cozy',
+        'mataas quality', 'durable', 'user-friendly', 'responsive',
+        'touching', 'inspiring', 'helpful', 'polite', 'mabilis service',
+        'long-lasting', 'reliable', 'impressive', 'high-quality',
+        'worth the investment', 'perfect fit', 'good battery', 'quality battery'
     }
+
+    # High-confidence positive signals
+    PERFORMANCE_PRAISE = [
+        r'long-lasting', r'reliable', r'impressive', r'high-quality',
+        r'worth\s+the\s+investment', r'perfect\s+fit', r'good\s+battery',
+        r'quality\s+battery', r'well\s+packed', r'best\s+buy', r'panalo'
+    ]
     
     NEGATIVE_KEYWORDS = {
         'pangit', 'bad', 'poor', 'terrible', 'awful',
         'disappointed', 'disappointing', 'basura', 'baduy',
-        'sayang', 'nabigo', 'walang kwenta', 'fake'
+        'sayang', 'nabigo', 'walang kwenta', 'fake',
+        'maalat', 'mabagal', 'madumi', 'maingay', 'sirain',
+        'mahal', 'low quality', 'scam', 'crash', 'lag', 'error',
+        'confusing', 'boring', 'predictable', 'corny', 'rude',
+        'late response', 'bulok'
     }
     
     NEUTRAL_KEYWORDS = {
@@ -73,5 +92,6 @@ class SentimentRules:
             'positive_keywords': cls.POSITIVE_KEYWORDS,
             'negative_keywords': cls.NEGATIVE_KEYWORDS,
             'neutral_keywords': cls.NEUTRAL_KEYWORDS,
-            'conditional_neutral': cls.CONDITIONAL_NEUTRAL
+            'conditional_neutral': cls.CONDITIONAL_NEUTRAL,
+            'performance_praise': cls.PERFORMANCE_PRAISE
         }

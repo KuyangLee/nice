@@ -15,7 +15,11 @@ import {
   Star,
   Package,
   Award,
-  Target
+  Target,
+  ChevronDown,
+  CheckCircle,
+  XCircle,
+  ExternalLink
 } from "lucide-react";
 import './DashboardPage.css';
 
@@ -27,17 +31,20 @@ function DashboardPage() {
     positiveReviews: 0,
     negativeReviews: 0,
     neutralReviews: 0,
-    averageSentiment: 0
+    averageSentiment: 0,
+    growth: 0
   });
   const [platformStats, setPlatformStats] = useState([]);
   const [recentProducts, setRecentProducts] = useState([]);
   const [topProducts, setTopProducts] = useState([]);
+  const [timePeriod, setTimePeriod] = useState('all');
+  const [showTimePeriodDropdown, setShowTimePeriodDropdown] = useState(false);
 
   useEffect(() => {
-    fetchDashboardData();
-  }, []);
+    fetchDashboardData(timePeriod);
+  }, [timePeriod]);
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = async (period = 'all') => {
     try {
       setLoading(true);
       
@@ -48,7 +55,7 @@ function DashboardPage() {
       };
 
       try {
-        const sentimentResponse = await fetch("http://localhost:8000/overall_sentiment");
+        const sentimentResponse = await fetch(`http://localhost:8000/overall_sentiment?period=${period}`);
         if (sentimentResponse.ok) {
           overallSentiment = await sentimentResponse.json();
         }
@@ -56,40 +63,37 @@ function DashboardPage() {
         console.error("Error fetching overall sentiment:", error);
       }
 
-      // Fetch products from Firebase
-      const productsRef = collection(db, "products");
-      const productsSnapshot = await getDocs(productsRef);
+      // Fetch products from all_products API
+      const allProductsRes = await fetch("http://localhost:8000/all_products");
+      let allApiProducts = [];
+      if (allProductsRes.ok) {
+        const data = await allProductsRes.json();
+        allApiProducts = data.products || [];
+      }
+      
       const products = [];
       
       // Fetch detailed data for each product
-      for (const doc of productsSnapshot.docs) {
-        const product = { id: doc.id, ...doc.data() };
-        
+      for (const product of allApiProducts) {
         try {
           // Fetch review count
           const sentimentRes = await fetch(
-            `http://localhost:8000/predict_sentiment?name=${encodeURIComponent(product.name)}`
+            `http://localhost:8000/predict_sentiment?name=${encodeURIComponent(product.id)}`
           );
           const sentimentData = await sentimentRes.json();
           
-          // Fetch star rating
-          const statsRes = await fetch(
-            `http://localhost:8000/product_stats?name=${encodeURIComponent(product.name)}`
-          );
-          const statsData = await statsRes.json();
-
           products.push({
             ...product,
-            numberOfReviews: sentimentData.total_reviews || 0,
-            starRating: statsData.average_rating || 0,
+            numberOfReviews: sentimentData.total_reviews || product.totalReviews || 0,
+            starRating: product.starRating || 0,
             sentimentCounts: sentimentData.counts || { Positive: 0, Neutral: 0, Negative: 0 }
           });
         } catch (error) {
           console.error(`Error fetching data for ${product.name}:`, error);
           products.push({
             ...product,
-            numberOfReviews: 0,
-            starRating: 0,
+            numberOfReviews: product.totalReviews || 0,
+            starRating: product.starRating || 0,
             sentimentCounts: { Positive: 0, Neutral: 0, Negative: 0 }
           });
         }
@@ -102,7 +106,7 @@ function DashboardPage() {
       const neutralReviews = overallSentiment.counts.Neutral;
       
       const avgRating = products.length > 0 
-        ? products.reduce((sum, p) => sum + (p.starRating || 0), 0) / products.length 
+        ? products.reduce((sum, p) => sum + Number(p.starRating || 0), 0) / products.length 
         : 0;
 
       setStats({
@@ -110,7 +114,8 @@ function DashboardPage() {
         positiveReviews,
         negativeReviews,
         neutralReviews,
-        averageSentiment: avgRating.toFixed(1)
+        averageSentiment: avgRating.toFixed(1),
+        growth: overallSentiment.growth || 0
       });
 
       // Calculate platform statistics
@@ -148,9 +153,19 @@ function DashboardPage() {
 
       setPlatformStats(platformArray);
 
-      // Sort products by rating for top products
+      // Sort products by rating for top products — one per platform only
       const sortedByRating = [...products].sort((a, b) => b.starRating - a.starRating);
-      setTopProducts(sortedByRating.slice(0, 5));
+      const seenPlatforms = new Set();
+      const uniqueTopProducts = [];
+      for (const product of sortedByRating) {
+        const platform = product.platform || 'Unknown';
+        if (!seenPlatforms.has(platform)) {
+          seenPlatforms.add(platform);
+          uniqueTopProducts.push(product);
+        }
+        if (uniqueTopProducts.length >= 5) break;
+      }
+      setTopProducts(uniqueTopProducts);
 
       // Recent products (last 5)
       setRecentProducts(products.slice(0, 5));
@@ -197,54 +212,118 @@ function DashboardPage() {
       {/* Header Section */}
       <div className="header-section-ars">
         <div className="header-content-ars">
-          <h1 className="title-ars">Dashboard Overview</h1>
-          <p className="subtitle-ars">Real-time sentiment analysis and platform performance metrics</p>
+          <h1 className="title-ars">Dashboard overview</h1>
+          <p className="subtitle-ars">Real-time sentiment analysis and platform performance</p>
+        </div>
+        <div className="header-right-ars">
+          <div className="time-period-wrapper-ars">
+            <button className="today-dropdown-ars" onClick={() => setShowTimePeriodDropdown(!showTimePeriodDropdown)}>
+              <Calendar size={16} />
+              {{ today: 'Today', week: 'This Week', month: 'This Month', all: 'All Time' }[timePeriod]}
+              <ChevronDown size={14} />
+            </button>
+            {showTimePeriodDropdown && (
+              <div className="time-period-menu-ars">
+                {[
+                  { value: 'today', label: 'Today' },
+                  { value: 'week', label: 'This Week' },
+                  { value: 'month', label: 'This Month' },
+                  { value: 'all', label: 'All Time' }
+                ].map(option => (
+                  <button
+                    key={option.value}
+                    className={`time-period-option-ars ${timePeriod === option.value ? 'active' : ''}`}
+                    onClick={() => {
+                      setTimePeriod(option.value);
+                      setShowTimePeriodDropdown(false);
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
+
+      {/* Alert Banner - Dynamic based on highest sentiment */}
+      {parseFloat(percentages.positive) >= parseFloat(percentages.negative) && parseFloat(percentages.positive) >= parseFloat(percentages.neutral) ? (
+        <div className="alert-banner-ars positive-alert-ars">
+          <div className="alert-content-ars">
+            <CheckCircle size={18} className="alert-icon-ars" />
+            <span>
+              <strong>Positive sentiment is leading!</strong> {percentages.positive}% of reviews are positive — your products are performing well.
+            </span>
+          </div>
+          <button className="alert-action-ars positive-action-ars" onClick={() => navigate('/app')}>
+            View details <ExternalLink size={14} />
+          </button>
+        </div>
+      ) : parseFloat(percentages.negative) > 20 ? (
+        <div className="alert-banner-ars">
+          <div className="alert-content-ars">
+            <AlertCircle size={18} className="alert-icon-ars" />
+            <span>
+              <strong>High negative sentiment detected.</strong> {percentages.negative}% of reviews this week are negative — significantly above the 20% threshold.
+            </span>
+          </div>
+          <button className="alert-action-ars" onClick={() => navigate('/app')}>
+            Analyze issues <ExternalLink size={14} />
+          </button>
+        </div>
+      ) : null}
 
       {/* Stats Grid */}
       <div className="stats-grid-ars">
         <div className="stat-card-ars total-ars">
           <div className="stat-icon-wrapper-ars">
-            <MessageSquare className="stat-icon-ars" />
+            <CheckCircle className="stat-icon-ars" />
           </div>
           <div className="stat-content-ars">
-            <span className="stat-label-ars">Total Reviews</span>
+            <span className="stat-label-ars">Total reviews</span>
             <span className="stat-value-ars">{stats.totalReviews.toLocaleString()}</span>
+            <span className="stat-percentage-ars">
+              {stats.growth >= 0 ? '+' : ''}{stats.growth} from {
+                timePeriod === 'today' ? 'yesterday' :
+                timePeriod === 'week' ? 'last week' :
+                timePeriod === 'month' ? 'last month' : 'last period'
+              }
+            </span>
           </div>
           <div className="stat-gradient-ars total-gradient-ars"></div>
         </div>
 
         <div className="stat-card-ars positive-ars">
           <div className="stat-icon-wrapper-ars">
-            <TrendingUp className="stat-icon-ars" />
+            <CheckCircle className="stat-icon-ars" />
           </div>
           <div className="stat-content-ars">
             <span className="stat-label-ars">Positive</span>
             <span className="stat-value-ars">{stats.positiveReviews.toLocaleString()}</span>
-            <span className="stat-percentage-ars">{percentages.positive}%</span>
+            <span className="stat-percentage-ars">{percentages.positive}% of total</span>
           </div>
           <div className="stat-gradient-ars positive-gradient-ars"></div>
         </div>
 
         <div className="stat-card-ars negative-ars">
           <div className="stat-icon-wrapper-ars">
-            <TrendingDown className="stat-icon-ars" />
+            <XCircle className="stat-icon-ars" />
           </div>
           <div className="stat-content-ars">
             <span className="stat-label-ars">Negative</span>
             <span className="stat-value-ars">{stats.negativeReviews.toLocaleString()}</span>
-            <span className="stat-percentage-ars">{percentages.negative}%</span>
+            <span className="stat-percentage-ars negative-pct-ars">{percentages.negative}% — needs attention</span>
           </div>
           <div className="stat-gradient-ars negative-gradient-ars"></div>
         </div>
 
         <div className="stat-card-ars average-ars">
           <div className="stat-icon-wrapper-ars">
-            <Award className="stat-icon-ars" />
+            <Star className="stat-icon-ars" />
           </div>
           <div className="stat-content-ars">
-            <span className="stat-label-ars">Avg Rating</span>
+            <span className="stat-label-ars">Avg rating</span>
             <span className="stat-value-ars">{stats.averageSentiment}</span>
             <span className="stat-percentage-ars">out of 5.0</span>
           </div>
@@ -294,25 +373,29 @@ function DashboardPage() {
                 />
               </svg>
               <div className="donut-center-ars">
-                <Target size={24} className="donut-icon-ars" />
+                <span className="donut-count-ars">{stats.totalReviews}</span>
+                <span className="donut-count-label-ars">reviews</span>
               </div>
             </div>
             
             <div className="legend-container-ars">
               <div className="legend-item-ars">
-                <div className="legend-dot-ars positive-dot-ars"></div>
-                <span className="legend-label-ars">Positive</span>
-                <span className="legend-value-ars">{percentages.positive}%</span>
-              </div>
-              <div className="legend-item-ars">
                 <div className="legend-dot-ars negative-dot-ars"></div>
                 <span className="legend-label-ars">Negative</span>
+                <div className="legend-bar-ars negative-bar-fill-ars" style={{ width: `${percentages.negative}%` }}></div>
                 <span className="legend-value-ars">{percentages.negative}%</span>
               </div>
               <div className="legend-item-ars">
                 <div className="legend-dot-ars neutral-dot-ars"></div>
                 <span className="legend-label-ars">Neutral</span>
+                <div className="legend-bar-ars neutral-bar-fill-ars" style={{ width: `${percentages.neutral}%` }}></div>
                 <span className="legend-value-ars">{percentages.neutral}%</span>
+              </div>
+              <div className="legend-item-ars">
+                <div className="legend-dot-ars positive-dot-ars"></div>
+                <span className="legend-label-ars">Positive</span>
+                <div className="legend-bar-ars positive-bar-fill-ars" style={{ width: `${percentages.positive}%` }}></div>
+                <span className="legend-value-ars">{percentages.positive}%</span>
               </div>
             </div>
           </div>
@@ -328,7 +411,6 @@ function DashboardPage() {
               <div 
                 key={product.id} 
                 className="product-item-ars"
-                onClick={() => navigate(`/app/product/${product.id}`)}
               >
                 <div className="product-rank-ars">{index + 1}</div>
                 <div className="product-info-ars">
@@ -367,8 +449,18 @@ function DashboardPage() {
 
             return (
               <div key={index} className="platform-card-ars">
-                <div className="platform-icon-ars">
-                  <Globe />
+                <div className="platform-logo-ars">
+                  <img 
+                    src={{
+                      'Lazada': '/Lazada.png',
+                      'Shopee': '/shopee.png',
+                      'Amazon': '/Amazon.png',
+                      'Yelp': '/Yelp.png'
+                    }[platform.platform] || ''}
+                    alt={platform.platform}
+                    className="platform-logo-img-ars"
+                    onError={(e) => { e.target.style.display = 'none'; }}
+                  />
                 </div>
                 <h3 className="platform-name-ars">{platform.platform}</h3>
                 <div className="platform-stats-ars">

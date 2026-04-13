@@ -28,31 +28,41 @@ function ShopPage() {
 
   // Platform configurations with local PNG icons
   const platforms = [
-    { id: 'Shopee', name: 'SHOPEE', icon: '/icons/IconShopee.png', color: '#ee4d2d' },
-    { id: 'Lazada', name: 'LAZADA', icon: '/icons/IconLazada.png', color: '#f57224' },
-    { id: 'Yelp', name: 'YELP', icon: '/icons/IconYelp.png', color: '#d32323' },
-    { id: 'Amazon', name: 'AMAZON', icon: '/icons/IconAmazon.png', color: '#ff9900' }
+    { id: 'Shopee', name: 'SHOPEE', icon: '/shopee.png', color: '#ee4d2d' },
+    { id: 'Lazada', name: 'LAZADA', icon: '/Lazada.png', color: '#f57224' },
+    { id: 'Yelp', name: 'YELP', icon: '/Yelp.png', color: '#d32323' },
+    { id: 'Amazon', name: 'AMAZON', icon: '/Amazon.png', color: '#ff9900' }
   ];
 
   useEffect(() => {
     if (!selectedShop) {
+      let isMounted = true;
       setIsLoading(true);
-      const shopsCollection = collection(db, "shops");
-      const q = query(shopsCollection, orderBy("dateAdded", "desc"));
 
-      const unsubscribe = onSnapshot(q, (snapshot) => {
-        const shopsData = snapshot.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data()
-        }));
-        setShops(shopsData);
-        setIsLoading(false);
-      }, (error) => {
-        console.error("Error fetching shops: ", error);
-        setIsLoading(false);
-      });
+      const fetchShops = async () => {
+        try {
+          const res = await fetch("http://localhost:8000/all_shops");
+          if (res.ok) {
+            const data = await res.json();
+            if (isMounted) {
+              setShops(data.shops || []);
+              setIsLoading(false);
+            }
+          } else {
+            console.error("Failed to fetch shops");
+            if (isMounted) setIsLoading(false);
+          }
+        } catch (error) {
+          console.error("Error fetching shops: ", error);
+          if (isMounted) setIsLoading(false);
+        }
+      };
 
-      return () => unsubscribe();
+      fetchShops();
+
+      return () => {
+        isMounted = false;
+      };
     }
   }, [selectedShop]);
 
@@ -211,9 +221,6 @@ function ShopPage() {
                 </button>
               ))}
             </div>
-            <button className="add-shop-button-ins" onClick={handleOpenAddModal}>
-              <Plus size={18} /> Add Shops
-            </button>
           </div>
 
           <div className="shops-list-content-ins">

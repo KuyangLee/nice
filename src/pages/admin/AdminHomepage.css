@@ -269,6 +269,89 @@
 }
 
 /* ═══════════════════════════════════════════════════════════
+   EXTENSIONS SIDEBAR WIDGET
+   ═══════════════════════════════════════════════════════════ */
+.admin-sidebar-extensions {
+  margin-top: 2rem;
+  padding: 0 1.5rem;
+}
+
+.extensions-sidebar-title {
+  color: #6b7280;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  margin-bottom: 1.25rem;
+  padding-left: 0.5rem;
+}
+
+.sidebar-ext-item {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+  padding: 0 0.5rem;
+}
+
+.sidebar-ext-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 800;
+  font-size: 1rem;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+}
+
+.sidebar-ext-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.sidebar-ext-name {
+  color: #EEEEEE;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.sidebar-ext-status {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.sidebar-ext-status.connected {
+  color: #10b981; /* bright green */
+}
+
+.sidebar-ext-status.disconnected {
+  color: #9ca3af; /* gray */
+}
+
+.sidebar-ext-status .ext-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.sidebar-ext-status.connected .ext-status-dot {
+  background-color: #10b981;
+  box-shadow: 0 0 4px #10b981;
+}
+
+.sidebar-ext-status.disconnected .ext-status-dot {
+  display: none; /* In the reference picture, disconnected doesn't seem to have a dot, or it's just very muted. We'll hide it for a cleaner look as per reference */
+}
+
+/* ═══════════════════════════════════════════════════════════
    MODAL STYLES
    ═══════════════════════════════════════════════════════════ */
 .modal-overlay {

@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "recipeapp-81cab",
+  "private_key_id": "ca78d7a8c42a9c9e9ab709f1169a5022d06b49de",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCb+mui1t45m5PH\nXcTJ8hcETxyWmx0qwIWQ0eUJN/VouvbwPBrJDThFG4RRXAl9J8wZfsJx7zSda/FY\ndDE5etHHZ8DFITaIBydG/r5ir2SIlN4XUsTgx8X1nDEjfBroi6xTx9gt7QQDmuNg\nsnq47FQ4QuO6q6bKVuJzNkR+auJqEXL4AKdk0zQ4i9SjHT1/mwhGZs5NWd8xDPRG\nkuNR0GdgKl/FcE4y3g9p+sXsHNK36MyI3tA/B+JAhgNptqeAkdMTXve7tqQ2b2wN\nqlxemhtzOCcxeVCBpSIZcNvrK8hokZrNvJwe873uMdZqQivMczDOYFRZM6bxRRwu\nekO4xNpnAgMBAAECggEANS4R0cDRnrGRFom9ZR8RwunYNO8o6CEgyOoPXW/DT9Rj\nCjBr731+4G0L1ZN8NrxBZbXmxOLKPRwG+uIOwGrEKGkS/AMhbQqHVTjYn5vuOnUL\nLceOEZd7Qozg4hjXsc6hUCVUawAi/Lmr6ZWgqvkEk/QWYdhRcy5hYeewPavii0fk\ndi/sghZ32NHBjfIRzYC/FNWhvtBAsTWRsmN1FSDjFXnFGuJPpKWY0LLMZGOoUA++\nTfSYkkR3KP9UtJT7CjrkiKwWPe1nEX9Q/QyNKEm/pq10GhyiT6pTapImgfflFzCK\ns8KSnFhlVZAZuxywe4ycok+emtrUUPqI/VeC9DcbmQKBgQDKKexZ1dW6tYhiCAs1\n4vjxL1gEUgBWul8KWHiqo4FwbFN+aqThkGjxL5KoAplbya8KWcJFs+r1S/fh7BGi\na+gf6haZOXVwyONLxGATLIqKWg+ydnvgcQsennvb5PO8IUsU5BzRpaFD/UI1HErn\nWctC9YX6tMAZHnAOY1qjTfD3DwKBgQDFg+WVwSM0ArSwMi+wXzwZcYxQ9PZm047T\nj5SseDth3VtVUINR1lZraoBwXaEVj6Rd9728C3WKT7IF7SW25tjnvIsW+iT1pEXZ\na7q173T0scfb8gbJmnBPMGZtxl1c01o69Szlc0RgYZNtRqyomJyedPxGclEFUOxq\nPD5p79YnKQKBgFYekc6bJxcIafbI0m28KKwlrOr6O6a2cfIoSg725BcOLms15tMn\n/2xvBZyIrufI/MX+AqJKyJaCLDCTrddw/EtMHyBat8q56QnHt92zJblWMEWn75Fm\n1oPOo5jC6YmE7UUS/6vXUOFzq5aQXOA9Ajed+9sW0JZivv2CGYRjmXjFAoGBAJP+\nFPsVYNwqntpacDMV2IEz/C/4q9s17xGDxqFH4S6d3j5ZelvKXqxTe3M2JGl0XHLw\nGuEYMPT2a+xW2WhnJeTU9966hRDtCk0zlA2YIyjpQFgDy6QpLLeZC1Z7SB8yWaxN\nYlt196jD0+QQDXSyDMAJ5bCfHSf/j3S2OQnFY8+pAoGAMzbwUxGaZ8MSBddBPn7J\nMWCE8YC9l4jh0d9fluYiQZFphftReRoylojZzP8Pt2dXS6huURcBOsCjjm0myOUR\nvyZLzpD87uu49Ow5ezBYZbqNlDlo00pSG4lm9qoRJQy4+VhwPzJ4wV47xsioIbs3\n110kVKbN0oZZznaQdQo0PxE=\n-----END PRIVATE KEY-----\n",
+  "client_email": "firebase-adminsdk-zayie@recipeapp-81cab.iam.gserviceaccount.com",
+  "client_id": "102196989533749380653",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/firebase-adminsdk-zayie%40recipeapp-81cab.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}

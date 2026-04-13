@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Papa from "papaparse";
 import "./UploadPage.css";
+import "./Dashboard.css";
 
 // Firebase
 import { getAuth, onAuthStateChanged } from "firebase/auth";
@@ -14,12 +15,13 @@ import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import {
   Search,
   Filter,
-  Eye,
   ThumbsUp,
   ThumbsDown,
   Minus,
   Star,
-  Calendar
+  Calendar,
+  Trash2,
+  Mountain
 } from 'lucide-react';
 
 import { useNavigate } from 'react-router-dom';
@@ -50,6 +52,14 @@ export default function UploadPage() {
     Neutral: 0,
     Negative: 0
   });
+
+  // Delete Confirmation modal states
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [idToDelete, setIdToDelete] = useState(null);
+
+  // Custom Dropdown state
+  const [isPlatformDropdownOpen, setIsPlatformDropdownOpen] = useState(false);
+  const platformDropdownRef = React.useRef(null);
 
   const storage = getStorage();
   const auth = getAuth();
@@ -101,6 +111,17 @@ export default function UploadPage() {
     });
 
     return () => unsubscribe();
+  }, []);
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (platformDropdownRef.current && !platformDropdownRef.current.contains(event.target)) {
+        setIsPlatformDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
   // Load platforms
@@ -237,7 +258,7 @@ export default function UploadPage() {
   const handleDrop = (e) => {
     e.preventDefault();
     setIsDragging(false);
-    
+
     const file = e.dataTransfer.files[0];
     if (file && file.type === "text/csv") {
       const fakeEvent = { target: { files: [file] } };
@@ -246,16 +267,6 @@ export default function UploadPage() {
   };
 
   const handleUpload = async () => {
-    if (!productName.trim()) {
-      alert("⚠ Enter product name.");
-      return;
-    }
-
-    if (!selectedPlatform) {
-      alert("⚠ Please select a platform.");
-      return;
-    }
-
     if (!cleanedData.length) {
       alert("⚠ No cleaned data found.");
       return;
@@ -323,10 +334,37 @@ export default function UploadPage() {
     }
   };
 
-  const handleViewAnalysis = (id) => navigate(`/analysis/${id}`);
+
+  const handleDeleteAnalysis = (e, id) => {
+    e.stopPropagation();
+    setIdToDelete(id);
+    setShowDeleteConfirm(true);
+  };
+
+  const confirmDeleteAnalysis = async () => {
+    if (!idToDelete) return;
+
+    try {
+      const resp = await fetch(`${API_URL}/delete_user_product/${idToDelete}`, {
+        method: "DELETE"
+      });
+      const result = await resp.json();
+      if (result.success) {
+        // alert("✅ Analysis deleted!"); // Optional: user might want it silent if modal disappears
+        setShowDeleteConfirm(false);
+        setIdToDelete(null);
+        fetchAnalysisHistory(); 
+      } else {
+        alert("❌ Failed to delete: " + result.message);
+      }
+    } catch (err) {
+      console.error("Delete error:", err);
+      alert("❌ Error deleting analysis");
+    }
+  };
 
   const getSentimentIcon = (sentiment) => {
-    if (sentiment === 'Positive') return <ThumbsUp className="sentiment-icon-small" />;
+    if (sentiment === 'Positive') return <Mountain className="sentiment-icon-small" />;
     if (sentiment === 'Negative') return <ThumbsDown className="sentiment-icon-small" />;
     return <Minus className="sentiment-icon-small" />;
   };
@@ -347,10 +385,59 @@ export default function UploadPage() {
     return matchesSearch && matchesPlatform && matchesSentiment;
   });
 
+  // === LOADING SCREEN ===
+  if (loading || currentUser === null) {
+    return (
+      <div className="cmp-loading-wrapper">
+        <svg height="128px" width="128px" viewBox="0 0 128 128" className="cmp-loader">
+          <defs>
+            <linearGradient y2="1" x2="1" y1="0" x1="0" id="cmp-loader-grad-full">
+              <stop stopColor="#000" offset="0%"></stop>
+              <stop stopColor="#fff" offset="100%"></stop>
+            </linearGradient>
+            <mask id="cmp-loader-mask-full">
+              <rect fill="url(#cmp-loader-grad-full)" height="128" width="128" y="0" x="0"></rect>
+            </mask>
+          </defs>
+          <g fill="#393E46">
+            <g className="cmp-loader__g">
+              <g transform="translate(20,20) rotate(0,44,44)">
+                <g className="cmp-loader__rect-g">
+                  <rect height="40" width="40" ry="8" rx="8" className="cmp-loader__rect"></rect>
+                  <rect transform="translate(0,48)" height="40" width="40" ry="8" rx="8" className="cmp-loader__rect"></rect>
+                </g>
+                <g transform="rotate(180,44,44)" className="cmp-loader__rect-g">
+                  <rect height="40" width="40" ry="8" rx="8" className="cmp-loader__rect"></rect>
+                  <rect transform="translate(0,48)" height="40" width="40" ry="8" rx="8" className="cmp-loader__rect"></rect>
+                </g>
+              </g>
+            </g>
+          </g>
+          <g mask="url(#cmp-loader-mask-full)" fill="#00ADB5">
+            <g className="cmp-loader__g">
+              <g transform="translate(20,20) rotate(0,44,44)">
+                <g className="cmp-loader__rect-g">
+                  <rect height="40" width="40" ry="8" rx="8" className="cmp-loader__rect"></rect>
+                  <rect transform="translate(0,48)" height="40" width="40" ry="8" rx="8" className="cmp-loader__rect"></rect>
+                </g>
+                <g transform="rotate(180,44,44)" className="cmp-loader__rect-g">
+                  <rect height="40" width="40" ry="8" rx="8" className="cmp-loader__rect"></rect>
+                  <rect transform="translate(0,48)" height="40" width="40" ry="8" rx="8" className="cmp-loader__rect"></rect>
+                </g>
+              </g>
+            </g>
+          </g>
+        </svg>
+        <p className="cmp-loading-text">Preparing your Upload history...</p>
+      </div>
+    );
+  }
+
   return (
     <div className="upload-page-container">
-      {/* Hero Header */}
-      <div className="upload-hero-section">
+      <div className="upload-top-section">
+        {/* Hero Header */}
+        <div className="upload-hero-section">
         <div className="upload-hero-content">
           <div className="upload-hero-icon">
             <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -371,9 +458,9 @@ export default function UploadPage() {
       {/* Main Content */}
       <div className="upload-content-wrapper">
         <div className="upload-main-section">
-          
+
           {/* Upload Dropzone */}
-          <div 
+          <div
             className={`upload-dropzone ${isDragging ? 'dragging' : ''}`}
             onClick={handleClick}
             onDragOver={handleDragOver}
@@ -447,23 +534,19 @@ export default function UploadPage() {
               </div>
             </div>
           </div>
-
         </div>
       </div>
-       
-       <div className = "Purple-line" ></div>
-
+    </div>
 
       {/* Analysis History Section - Only show if there are analyses */}
       {currentUser && analyses.length > 0 && (
-        <div className="upload-content-wrapper">
-          <div className="recent-uploads-box1">
-          {/* RECENTLY UPLOADED DATA TITLE */}
-          <h2 className="recent-uploads-title-outside">Recently Uploaded Data</h2>
-          </div>
-          
-          {/* CONTAINER BOX */}
-          <div className="recent-uploads-box">
+        <div className="upload-bottom-section">
+          <div className="upload-history-section-wrapper">
+          <div className="recent-uploads-container-glass">
+            <div className="recent-uploads-header-new">
+              <h2 className="recent-uploads-title-new">Recently Uploaded Data</h2>
+            </div>
+
             {/* Header with Go to Dashboard and Platform Filter */}
             <div className="recent-uploads-inner-header">
               <a href="#" className="go-to-dashboard-link" onClick={(e) => {
@@ -474,70 +557,102 @@ export default function UploadPage() {
               </a>
 
               <label className="platform-filter-label">
-                <span>Platforms:</span>
-                <select
-                  value={filterPlatform}
-                  onChange={(e) => setFilterPlatform(e.target.value)}
-                  className="platform-filter-select"
-                >
-                  <option value="All">Amazon</option>
-                  <option value="Amazon">Amazon</option>
-                  <option value="Shopee">Shopee</option>
-                  <option value="Lazada">Lazada</option>
-                </select>
+                <span>Platform:</span>
+                <div className="custom-dropdown-container" ref={platformDropdownRef}>
+                  <div 
+                    className={`custom-dropdown-trigger ${isPlatformDropdownOpen ? 'open' : ''}`}
+                    onClick={() => setIsPlatformDropdownOpen(!isPlatformDropdownOpen)}
+                  >
+                    <span>{filterPlatform === 'All' ? 'All platforms' : filterPlatform}</span>
+                    <svg 
+                      width="12" height="12" viewBox="0 0 24 24" fill="none" 
+                      stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
+                      className={`dropdown-arrow-icon ${isPlatformDropdownOpen ? 'up' : ''}`}
+                    >
+                      <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
+                  </div>
+
+                  {isPlatformDropdownOpen && (
+                    <div className="custom-dropdown-menu">
+                      {['All', ...platforms].map((plat) => (
+                        <div 
+                          key={plat}
+                          className={`custom-dropdown-item ${filterPlatform === plat ? 'active' : ''}`}
+                          onClick={() => {
+                            setFilterPlatform(plat);
+                            setIsPlatformDropdownOpen(false);
+                          }}
+                        >
+                          {plat === 'All' ? 'All platforms' : plat}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </label>
             </div>
 
             {/* TABLE LAYOUT */}
-            {loading ? (
-              <div className="loading-container">
-                <div className="loading-spinner"></div>
-                <p>Loading data...</p>
-              </div>
-            ) : filteredAnalyses.length === 0 ? (
+            {filteredAnalyses.length === 0 ? (
               <div className="no-results-card">
                 <Calendar className="no-results-icon-large" />
                 <p className="no-results-text">No analysis found</p>
               </div>
             ) : (
               <div className="analysis-table-container">
-                {filteredAnalyses.map((analysis) => (
-                  <div 
-                    key={analysis.id} 
+                {filteredAnalyses.map((analysis, index) => (
+                  <div
+                    key={analysis.id}
                     className="analysis-row"
-                    onClick={() => handleViewAnalysis(analysis.id)}
                   >
                     <div className="analysis-row-date">
-                      {analysis.date
-                        ? new Date(analysis.date).toISOString().split("T")[0]
-                        : "No date"}
-                    </div>
-                    
-                    <div className="analysis-row-platform1">
-                      <span className={`platform-badge2 ${analysis.platform.toLowerCase()}`}><span className="platform-icon1">
-                          {analysis.platform?.charAt(0) || "?"}
-                        </span>
-                        <span>{analysis.platform || "Unknown"}</span>
-                      </span>
+                      {analysis.date ? new Date(analysis.date).toISOString().split('T')[0] : "2024-04-11"}
                     </div>
 
-                    <div className="analysis-row-product">
-                      {analysis.product}
+                    <div className="analysis-row-logo-cell">
+                      <img
+                        src={{
+                          'Lazada': '/Lazada.png',
+                          'Shopee': '/shopee.png',
+                          'Amazon': '/Amazon.png',
+                          'Yelp': '/Yelp.png'
+                        }[analysis.platform] || ''}
+                        alt={analysis.platform}
+                        className="platform-logo-img-mini"
+                        onError={(e) => { e.target.style.display = 'none'; }}
+                      />
                     </div>
 
-                    <div className="analysis-row-sentiment">
-                      <span className={`sentiment-indicator ${getSentimentClass(analysis.sentiment)}`}>
+                    <div className="analysis-row-product-info">
+                      <div className="analysis-row-product-name">{analysis.product}</div>
+                      <div className="analysis-row-platform-name">{analysis.platform}</div>
+                    </div>
+
+                    <div className="analysis-row-sentiment-cell">
+                      <span className={`sentiment-badge-premium ${getSentimentClass(analysis.sentiment)}`}>
                         {getSentimentIcon(analysis.sentiment)}
                         {analysis.sentiment}
                       </span>
-                      <span className="sentiment-score-inline">
-                        ({analysis.score})
-                      </span>
                     </div>
 
-                    <div className="analysis-row-reviews">
-                      <Star className="star-icon-inline" />
-                      {analysis.reviews} reviews
+                    <div className="analysis-row-index" title={`Sentiment Score: ${analysis.score}`}>
+                      {typeof analysis.score === 'number' ? analysis.score.toFixed(1) : analysis.score}
+                    </div>
+
+                    <div className="analysis-row-reviews-cell">
+                      <Star className="star-icon-premium" />
+                      <span className="reviews-count-text">{analysis.reviews} reviews</span>
+                    </div>
+
+                    <div className="analysis-row-actions">
+                      <button 
+                        className="action-btn-premium delete" 
+                        title="Delete"
+                        onClick={(e) => handleDeleteAnalysis(e, analysis.id)}
+                      >
+                        <Trash2 size={18} />
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -545,14 +660,15 @@ export default function UploadPage() {
             )}
           </div>
         </div>
+      </div>
       )}
 
       {/* Modal */}
       {showModal && (
         <div className="upload-modal-overlay">
           <div className="upload-modal-card">
-            <button 
-              className="upload-modal-close" 
+            <button
+              className="upload-modal-close"
               onClick={() => setShowModal(false)}
               disabled={isUploading}
             >
@@ -588,46 +704,18 @@ export default function UploadPage() {
               </div>
             )}
 
-          
-            <div className="upload-modal-input-group">
-              <label className="upload-modal-label">Platform</label>
-              <select
-                className="upload-modal-input"
-                value={selectedPlatform}
-                onChange={(e) => setSelectedPlatform(e.target.value)}
-                disabled={isUploading}
-              >
-                <option value="">Select Platform</option>
-                {platforms.map((p, idx) => (
-                  <option key={idx} value={p}>{p}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="upload-modal-input-group">
-              <label className="upload-modal-label">Product Name</label>
-              <input
-                type="text"
-                className="upload-modal-input"
-                placeholder="Enter Product Name"
-                value={productName}
-                onChange={(e) => setProductName(e.target.value)}
-                disabled={isUploading}
-              />
-            </div>
-
             <div className="upload-modal-actions">
-              <button 
-                className="upload-modal-btn cancel" 
+              <button
+                className="upload-modal-btn cancel"
                 onClick={() => setShowModal(false)}
                 disabled={isUploading}
               >
                 Cancel
               </button>
-              <button 
-                className="upload-modal-btn confirm" 
+              <button
+                className="upload-modal-btn confirm"
                 onClick={handleUpload}
-                disabled={!productName.trim() || !selectedPlatform || isUploading}
+                disabled={isUploading}
               >
                 {isUploading ? (
                   <>
@@ -643,6 +731,90 @@ export default function UploadPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteConfirm && (
+        <div className="delete-modal-overlay" onClick={() => setShowDeleteConfirm(false)}>
+          <div className="delete-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="delete-modal-icon">
+              <Trash2 size={32} />
+            </div>
+            <h2 className="delete-modal-title">Confirm Delete</h2>
+            <p className="delete-modal-message">
+              Are you sure you want to delete this analysis? 
+              This action cannot be undone.
+            </p>
+            <div className="delete-modal-actions">
+              <button 
+                className="delete-modal-btn cancel" 
+                onClick={() => setShowDeleteConfirm(false)}
+              >
+                Cancel
+              </button>
+              <button 
+                className="delete-modal-btn confirm" 
+                onClick={confirmDeleteAnalysis}
+              >
+                Yes, Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Full Page Analysis Loader Overlay */}
+      {isUploading && (
+        <div className="cmp-loading-wrapper" style={{ 
+          position: 'fixed', 
+          top: 0, 
+          left: 0, 
+          width: '100%', 
+          height: '100%', 
+          zIndex: 9999,
+          background: 'rgba(238, 238, 238, 0.9)',
+          backdropFilter: 'blur(5px)'
+        }}>
+          <svg height="128px" width="128px" viewBox="0 0 128 128" className="cmp-loader">
+            <defs>
+              <linearGradient y2="1" x2="1" y1="0" x1="0" id="cmp-loader-grad-upload">
+                <stop stopColor="#000" offset="0%"></stop>
+                <stop stopColor="#fff" offset="100%"></stop>
+              </linearGradient>
+              <mask id="cmp-loader-mask-upload">
+                <rect fill="url(#cmp-loader-grad-upload)" height="128" width="128" y="0" x="0"></rect>
+              </mask>
+            </defs>
+            <g fill="#393E46">
+              <g className="cmp-loader__g">
+                <g transform="translate(20,20) rotate(0,44,44)">
+                  <g className="cmp-loader__rect-g">
+                    <rect height="40" width="40" ry="8" rx="8" className="cmp-loader__rect"></rect>
+                    <rect transform="translate(0,48)" height="40" width="40" ry="8" rx="8" className="cmp-loader__rect"></rect>
+                  </g>
+                  <g transform="rotate(180,44,44)" className="cmp-loader__rect-g">
+                    <rect height="40" width="40" ry="8" rx="8" className="cmp-loader__rect"></rect>
+                    <rect transform="translate(0,48)" height="40" width="40" ry="8" rx="8" className="cmp-loader__rect"></rect>
+                  </g>
+                </g>
+              </g>
+            </g>
+            <g mask="url(#cmp-loader-mask-upload)" fill="#00ADB5">
+              <g className="cmp-loader__g">
+                <g transform="translate(20,20) rotate(0,44,44)">
+                  <g className="cmp-loader__rect-g">
+                    <rect height="40" width="40" ry="8" rx="8" className="cmp-loader__rect"></rect>
+                    <rect transform="translate(0,48)" height="40" width="40" ry="8" rx="8" className="cmp-loader__rect"></rect>
+                  </g>
+                  <g transform="rotate(180,44,44)" className="cmp-loader__rect-g">
+                    <rect height="40" width="40" ry="8" rx="8" className="cmp-loader__rect"></rect>
+                    <rect transform="translate(0,48)" height="40" width="40" ry="8" rx="8" className="cmp-loader__rect"></rect>
+                  </g>
+                </g>
+              </g>
+            </g>
+          </svg>
+          <p className="cmp-loading-text">Analyzing your reviews... Please wait.</p>
         </div>
       )}
     </div>

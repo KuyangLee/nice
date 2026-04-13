@@ -4,6 +4,7 @@ import { signOut } from "firebase/auth";
 import { auth, db } from "../../firebase";
 import { doc, getDoc } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
+import { collection, getDocs } from "firebase/firestore";
 import {
   ThumbsUp,
   ThumbsDown,
@@ -46,6 +47,11 @@ function Dashboard() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 5;
 
+  // === CUSTOM DROPDOWN STATE ===
+  const [isPlatformDropdownOpen, setIsPlatformDropdownOpen] = useState(false);
+  const platformDropdownRef = React.useRef(null);
+  const [platforms, setPlatforms] = useState([]);
+
   // === FETCH USER AUTHENTICATION ===
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -68,6 +74,35 @@ function Dashboard() {
     });
 
     return () => unsubscribe();
+  }, []);
+
+  // === CLICK OUTSIDE DROPDOWN ===
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (platformDropdownRef.current && !platformDropdownRef.current.contains(event.target)) {
+        setIsPlatformDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // === FETCH DYNAMIC PLATFORMS ===
+  useEffect(() => {
+    async function fetchPlatforms() {
+      try {
+        const snap = await getDocs(collection(db, "shops"));
+        const list = [];
+        snap.forEach((doc) => {
+          const data = doc.data();
+          if (data.platform) list.push(data.platform);
+        });
+        setPlatforms([...new Set(list)]);
+      } catch (err) {
+        console.error("Platform fetch error:", err);
+      }
+    }
+    fetchPlatforms();
   }, []);
 
   // === FETCH SENTIMENT DATA & ANALYSES (UPDATED WITH USERID) ===
@@ -330,17 +365,39 @@ const handleViewAnalysis = (id) => {
                 <Filter className="filter-icon" />
                 Filter by Platform:
               </label>
-              <select
-                className="filter-select"
-                value={selectedPlatform}
-                onChange={(e) => setSelectedPlatform(e.target.value)}
-              >
-                <option value="All Platforms">All Platforms</option>
-                <option value="Shopee">Shopee</option>
-                <option value="Amazon">Amazon</option>
-                <option value="Lazada">Lazada</option>
-                <option value="Yelp">Yelp</option>
-              </select>
+              
+              <div className="custom-dropdown-container" ref={platformDropdownRef}>
+                <div 
+                  className={`custom-dropdown-trigger ${isPlatformDropdownOpen ? 'open' : ''}`}
+                  onClick={() => setIsPlatformDropdownOpen(!isPlatformDropdownOpen)}
+                >
+                  <span>{selectedPlatform}</span>
+                  <svg 
+                    width="12" height="12" viewBox="0 0 24 24" fill="none" 
+                    stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
+                    className={`dropdown-arrow-icon ${isPlatformDropdownOpen ? 'up' : ''}`}
+                  >
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </div>
+
+                {isPlatformDropdownOpen && (
+                  <div className="custom-dropdown-menu">
+                    {["All Platforms", ...platforms].map((plat) => (
+                      <div 
+                        key={plat}
+                        className={`custom-dropdown-item ${selectedPlatform === plat ? 'active' : ''}`}
+                        onClick={() => {
+                          setSelectedPlatform(plat);
+                          setIsPlatformDropdownOpen(false);
+                        }}
+                      >
+                        {plat}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -348,89 +405,88 @@ const handleViewAnalysis = (id) => {
           {currentAnalyses.length > 0 ? (
             <>
               <div className="analysis-list">
-                {currentAnalyses.map((analysis, index) => (
-                  <div key={analysis.id || index} className="analysis-item">
-                    {/* Analysis Header */}
-                    <div className="analysis-header">
-                      <div className="platform-badge">
-                        <span className="platform-icon">
-                          {analysis.platform?.charAt(0) || "?"}
-                        </span>
-                        <span>{analysis.platform || "Unknown"}</span>
-                      </div>
+                {currentAnalyses.map((analysis, index) => {
+                  const platformInitial = analysis.platform?.charAt(0).toUpperCase() || "?";
+                  const platformColor = {
+                    'Shopee': '#EE4D2D',
+                    'Lazada': '#0f146d',
+                    'Amazon': '#FF9900',
+                    'Yelp': '#FF1A1A'
+                  }[analysis.platform] || '#393E46';
 
-                      <div className="analysis-date"> 
-                        <Calendar className="date-icon" />
-                        <span>
-                          {analysis.createdAt
-                            ? new Date(analysis.createdAt).toLocaleDateString("en-US", {
-                                year: "numeric",
-                                month: "short",
-                                day: "numeric",
-                              })
-                            : "No date"}
-                        </span>
-                      </div>
-                    </div>
+                  return (
+                    <div key={analysis.id || index} className="analysis-item-new">
+                      <div className="analysis-header-new">
+                        <div className="platform-info-new">
+                          <div className="platform-box-new" style={{ background: 'transparent' }}>
+                            <img 
+                              src={{
+                                'Lazada': '/Lazada.png',
+                                'Shopee': '/shopee.png',
+                                'Amazon': '/Amazon.png',
+                                'Yelp': '/Yelp.png'
+                              }[analysis.platform] || ''}
+                              alt={platformInitial}
+                              style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                              onError={(e) => {
+                                e.target.style.display = 'none';
+                                e.target.nextSibling.style.display = 'block';
+                              }}
+                            />
+                            <span style={{ display: 'none', color: 'white' }}>{platformInitial}</span>
+                          </div>
+                          <span className="platform-label-new">{analysis.platform?.toUpperCase() || "UNKNOWN"}</span>
+                        </div>
 
-                    {/* Analysis Content */}
-                    <div className="analysis-content">
-                      <h3 className="product-name">
-                        {analysis.name || "Unnamed Product"}
-                      </h3>
-
-                      <div className="analysis-meta">
-                        {/* Sentiment Badge */}
-                        <div
-                          className={`sentiment-badge ${
-                            analysis.sentiment_label || "pending"
-                          }`}
-                        >
-                          {analysis.sentiment_label === "positive" && (
-                            <ThumbsUp className="sentiment-icon" />
-                          )}
-                          {analysis.sentiment_label === "negative" && (
-                            <ThumbsDown className="sentiment-icon" />
-                          )}
-                          {analysis.sentiment_label === "neutral" && (
-                            <Minus className="sentiment-icon" />
-                          )}
-                          {!analysis.sentiment_label && (
-                            <Hourglass className="sentiment-icon" />
-                          )}
-
+                        <div className="date-display-new">
+                          <Calendar size={14} className="calendar-icon-new" />
                           <span>
-                            {analysis.sentiment_label
-                              ? `${
-                                  analysis.sentiment_label.charAt(0).toUpperCase() +
-                                  analysis.sentiment_label.slice(1)
-                                }`
-                              : "Pending"}
-                            {analysis.sentiment_value !== null &&
-                              analysis.sentiment_value !== undefined &&
-                              ` (${Number(analysis.sentiment_value).toFixed(2)})`}
+                            {analysis.createdAt
+                              ? new Date(analysis.createdAt).toLocaleDateString("en-US", {
+                                  year: "numeric",
+                                  month: "short",
+                                  day: "numeric",
+                                })
+                              : "No date"}
                           </span>
                         </div>
+                      </div>
 
-                        {/* Reviews Count */}
-                        <div className="reviews-count">
-                          <Star className="star-icon" />
-                          <span>{analysis.total_reviews || 0} reviews analyzed</span>
+                      <div className="analysis-body-new">
+                        <h3 className="product-title-new">
+                          {analysis.name || "Unnamed Product"}
+                        </h3>
+                      </div>
+
+                      <div className="analysis-footer-new">
+                        <div className="stats-group-new">
+                          <div className={`sentiment-pill-new ${analysis.sentiment_label || "pending"}`}>
+                            {analysis.sentiment_label === "positive" && <ThumbsUp size={14} />}
+                            {analysis.sentiment_label === "negative" && <ThumbsDown size={14} />}
+                            {analysis.sentiment_label === "neutral" && <Minus size={14} />}
+                            <span>
+                              {analysis.sentiment_label ? analysis.sentiment_label.charAt(0).toUpperCase() + analysis.sentiment_label.slice(1) : "Pending"}
+                              {analysis.sentiment_value != null && ` (${Number(analysis.sentiment_value).toFixed(2)})`}
+                            </span>
+                          </div>
+                          
+                          <div className="reviews-count-pill-new">
+                            <Star size={14} className="star-icon-new" />
+                            <span>{analysis.total_reviews || 0} reviews analyzed</span>
+                          </div>
                         </div>
 
-                        {/* View Button */}
                         <button
-                          className="dashboard-view-btn"
+                          className="view-details-btn-new"
                           onClick={() => handleViewAnalysis(analysis.id)}
-                          title="View detailed analysis"
                         >
-                          <Eye className="view-btn-icon" />
-                          View
+                          <Eye size={16} />
+                          <span>View</span>
                         </button>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Pagination */}

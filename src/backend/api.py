@@ -5,6 +5,90 @@ import pandas as pd
 import requests
 import torch
 from functools import lru_cache
+import bert_topic
+from praise_complaints_config import PRAISE_PATTERNS, COMPLAINT_PATTERNS
+from collections import Counter
+
+def transform_topics_to_keywords(topics_dict, top_n=7):
+    """
+    Helper to transform BERTopic dictionary into a flat list of keywords
+    for frontend compatibility.
+    """
+    if not topics_dict:
+        return []
+    
+    keywords_list = []
+    seen_words = set()
+    
+    # BERTopic returns topics with several words. 
+    # We want to pick the most representative ones.
+    # We'll assign artificial "counts" based on the importance.
+    
+    # Priority words from the first few topics
+    for topic_name, words in list(topics_dict.items())[:3]:
+        for i, word in enumerate(words[:3]): # Top 3 words from top 3 topics
+            if word.lower() not in seen_words and len(word) > 2:
+                # Artificial count based on position (higher is better)
+                count = (10 - i) * 2
+                keywords_list.append({"text": word, "count": count})
+                seen_words.add(word.lower())
+                
+    # Fill remaining from other words if needed
+    for topic_name, words in list(topics_dict.items()):
+        for word in words:
+            if word.lower() not in seen_words and len(word) > 2:
+                keywords_list.append({"text": word, "count": 5})
+                seen_words.add(word.lower())
+                if len(keywords_list) >= top_n + 5:
+                    break
+        if len(keywords_list) >= top_n + 5:
+            break
+            
+    # Sort and take top N
+    return sorted(keywords_list, key=lambda x: x['count'], reverse=True)[:top_n]
+
+
+# BERTopic c-TF-IDF can surface formal / praise-like bigrams in the negative slice — strip obvious mismatches.
+_KEYWORD_LEX_POSITIVE = frozenset({
+    "great", "good", "best", "love", "loves", "loved", "perfect", "excellent", "amazing", "awesome",
+    "wonderful", "fantastic", "superb", "strengthens", "strengthen", "strengthened", "empowers", "empower",
+    "empowered", "famous", "outstanding", "brilliant", "incredible", "delighted", "pleased", "happy",
+    "satisfied", "recommend", "recommended", "beautiful", "nice", "complete", "completes", "completed",
+    "importance", "important", "supporting", "supports", "famous", "feel", "feels", "feeling",
+})
+
+_KEYWORD_LEX_NEGATIVE = frozenset({
+    "bad", "worst", "worse", "hate", "hates", "hated", "poor", "terrible", "awful", "horrible", "horrid",
+    "broken", "defective", "scam", "waste", "wasted", "disappointing", "disappointed", "cheap", "flimsy",
+    "junk", "useless", "failed", "fails", "wrong", "damaged", "sucks", "suck", "refund", "returned",
+})
+
+
+def _tokens_from_keyword_phrase(text: str) -> List[str]:
+    return re.findall(r"[a-z0-9']+", (text or "").lower())
+
+
+def filter_negative_keywords_drop_positive_only(keywords: List[Dict], top_n: int) -> List[Dict]:
+    """Keep negative-tab phrases that include a negative cue, or no clear positive-only praise token."""
+    if not keywords:
+        return keywords
+    out: List[Dict] = []
+    for k in keywords:
+        toks = set(_tokens_from_keyword_phrase(k.get("text", "")))
+        if not toks:
+            out.append(k)
+            continue
+        has_neg = bool(toks & _KEYWORD_LEX_NEGATIVE)
+        has_pos = bool(toks & _KEYWORD_LEX_POSITIVE)
+        if has_neg or not has_pos:
+            out.append(k)
+    if not out:
+        return keywords
+    if len(out) < max(1, min(top_n // 2, 4)):
+        return keywords
+    return sorted(out, key=lambda x: x.get("count", 0), reverse=True)[:top_n]
+
+
 from fastapi import FastAPI, Query, BackgroundTasks, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
@@ -13,7 +97,8 @@ import warnings
 warnings.filterwarnings("ignore", category=UserWarning)
 from collections import Counter
 import re
-from datetime import datetime
+from typing import List, Dict
+from datetime import datetime, timedelta
 import hashlib
 import json
 import time
@@ -30,6 +115,53 @@ import multiprocessing as mp
 import json
 
 
+
+# ============================================
+# TIME-BASED FILTERING HELPERS
+# ============================================
+
+def find_date_column(df: pd.DataFrame) -> Optional[str]:
+    """Find a date column in a DataFrame from common names."""
+    possible_date_cols = [
+        "date", "review_date", "timestamp", "created_at", "Review Date", 
+        "Date", "ReviewDate", "time", "cmt_time", "created_time"
+    ]
+    for col in df.columns:
+        if col.strip().lower() in [c.lower() for c in possible_date_cols]:
+            return col
+    return None
+
+def get_period_date_ranges(period: str):
+    """
+    Returns (current_start, current_end, previous_start, previous_end)
+    based on the requested period string.
+    """
+    now = datetime.now()
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    
+    if period == "today":
+        current_start = today_start
+        current_end = now
+        previous_start = today_start - timedelta(days=1)
+        previous_end = today_start
+    elif period == "week":
+        # This Week (last 7 days)
+        current_start = today_start - timedelta(days=7)
+        current_end = now
+        # Previous Week (7 to 14 days ago)
+        previous_start = today_start - timedelta(days=14)
+        previous_end = current_start
+    elif period == "month":
+        # This Month (last 30 days)
+        current_start = today_start - timedelta(days=30)
+        current_end = now
+        # Previous Month (30 to 60 days ago)
+        previous_start = today_start - timedelta(days=60)
+        previous_end = current_start
+    else: # all time
+        return None, None, None, None
+        
+    return current_start, current_end, previous_start, previous_end
 
 # ============================================
 # HYBRID SENTIMENT ANALYZER
@@ -59,6 +191,7 @@ class HybridSentimentAnalyzer:
         self.negative_keywords = rules['negative_keywords']
         self.neutral_keywords = rules['neutral_keywords']
         self.conditional_neutral = rules['conditional_neutral']
+        self.performance_praise = rules.get('performance_praise', [])
     
     # ... (rest of your methods stay exactly the same) ...
     
@@ -144,80 +277,136 @@ class HybridSentimentAnalyzer:
         
         return scores
     
+    def detect_negated_negatives(self, text: str) -> bool:
+        """Detect patterns like 'no damage', 'walang sira', etc."""
+        text_lower = text.lower()
+        patterns = [
+            r"no\s+(damage|problem|issue|defect|scratch|broken)",
+            r"walang\s+(sira|problema|gasgas|defect|issue)",
+            r"(hindi|di|not)\s+(sira|pangit|bad|bulok|fake)"
+        ]
+        return any(re.search(p, text_lower) for p in patterns)
+
     def apply_hybrid_rules(self, text: str, model_sentiment: str, model_confidence: float) -> Dict:
         """
-        Apply rule-based refinements to model prediction.
-        Returns final sentiment with confidence and reasoning.
+        Combine ML model results with human-defined rules (Heuristics)
         """
-        text = self.preprocess_text(text)
+        # Rule 0: Instant Praise / Polite closing (Fixes False Negatives)
+        # If the review contains praise phrases and ZERO negative indicators, it's positive.
+        praise_phrases = ['thank you', 'thanks', 'salamat', 'salute', 'highly recommended', 'will order again', 'good job']
+        text_lower = text.lower()
+        if any(p in text_lower for p in praise_phrases):
+            neg_count = sum(1 for kw in self.negative_keywords if kw.lower() in text_lower)
+            if neg_count == 0:
+                return {
+                    'sentiment': 'positive',
+                    'confidence': 0.95,
+                    'source': 'rule',
+                    'reason': 'instant_praise'
+                }
         
-        # Rule 1: Check for conditional neutral patterns first
+        # Rule 0.1: Positive Surprise Check (Fixes Negative Topic Pollution)
+        # "didn't expect it to be good" -> Positive
+        # "beyond expectations" -> Positive
+        surprise_pos = ['beyond expectation', 'better than expected', 'didnt expect it to be good', 'did not expect it to be good', 'didnt expect maganda']
+        if any(p in text_lower.replace("'", "") for p in surprise_pos):
+             return {
+                'sentiment': 'positive',
+                'confidence': 0.90,
+                'source': 'rule',
+                'reason': 'positive_surprise'
+            }
+
+        # Rule 0.2: Performance Praise Check (Fixes High-Quality Battery False Negatives)
+        # If text contains "reliable", "impressive performance", etc., and NO negatives.
+        if any(re.search(p, text_lower) for p in self.performance_praise):
+            neg_count = sum(1 for kw in self.negative_keywords if kw.lower() in text_lower)
+            if neg_count == 0:
+                return {
+                    'sentiment': 'positive',
+                    'confidence': 0.98,
+                    'source': 'rule',
+                    'reason': 'performance_praise'
+                }
+
+        # Rule 1: Empty or very short text -> Neutral
+        if not text or len(text.strip()) < 3:
+            return {
+                'sentiment': 'neutral',
+                'confidence': 1.0,
+                'source': 'rule',
+                'reason': 'short_text'
+            }
+
+        # Rule 2: Strong damage context (usually negative)
+        damage_context = self.detect_damage_context(text)
+        if damage_context['has_damage']:
+            # BUT: Check if it's negated (e.g., "no damage")
+            if self.detect_negated_negatives(text):
+                # If they said "no damage", this is a POSITIVE signal
+                pass # Continue to Rule 5
+            else:
+                if damage_context['intensity'] == 'high':
+                    return {
+                        'sentiment': 'negative',
+                        'confidence': 0.95,
+                        'source': 'rule',
+                        'reason': 'damage_detected_high'
+                    }
+                if damage_context['intensity'] == 'medium' and model_sentiment != 'negative':
+                    return {
+                        'sentiment': 'negative',
+                        'confidence': 0.85,
+                        'source': 'rule',
+                        'reason': 'damage_detected_medium'
+                    }
+                if damage_context['intensity'] == 'low' and model_sentiment == 'positive' and model_confidence < 0.9:
+                    return {
+                        'sentiment': 'negative',
+                        'confidence': 0.8,
+                        'source': 'rule',
+                        'reason': 'damage_detected_low_override'
+                    }
+
+        # Rule 3: Conditional Neutral (negative word but okay context)
         if self.check_conditional_neutral(text):
             return {
                 'sentiment': 'neutral',
-                'confidence': 0.85,
+                'confidence': 0.8,
                 'source': 'rule',
-                'reason': 'conditional_neutral_pattern'
+                'reason': 'conditional_neutral'
             }
-        
-        # Rule 2: Strong damage context overrides positive predictions
-        damage_context = self.detect_damage_context(text)
-        if damage_context['has_damage']:
-            # High intensity damage (quantity + damage) = definitely negative
-            if damage_context['intensity'] == 'high':
-                return {
-                    'sentiment': 'negative',
-                    'confidence': 0.95,
-                    'source': 'rule',
-                    'reason': 'high_intensity_damage'
-                }
-            
-            # Medium intensity damage = likely negative
-            if damage_context['intensity'] == 'medium' and model_sentiment != 'negative':
-                return {
-                    'sentiment': 'negative',
-                    'confidence': 0.80,
-                    'source': 'rule',
-                    'reason': 'medium_intensity_damage'
-                }
-            
-            # Low intensity damage = lean negative unless model is very confident
-            if damage_context['intensity'] == 'low' and model_sentiment == 'positive' and model_confidence < 0.9:
-                return {
-                    'sentiment': 'negative',
-                    'confidence': 0.70,
-                    'source': 'rule',
-                    'reason': 'low_intensity_damage_override'
-                }
-        
-        # Rule 3: Check keyword-based override (when model confidence is low)
-        if model_confidence < 0.7:
-            keyword_scores = self.calculate_keyword_score(text)
-            max_score = max(keyword_scores.values())
-            
-            if max_score > 0.6:  # Strong keyword signal
-                dominant_sentiment = max(keyword_scores, key=keyword_scores.get)
-                return {
-                    'sentiment': dominant_sentiment,
-                    'confidence': min(0.75, max_score),
-                    'source': 'rule',
-                    'reason': 'keyword_override_low_confidence'
-                }
-        
-        # Rule 4: Negation detection (flip positive/negative if confident negation)
-        if self.detect_negation(text):
+
+        # Rule 4: Negation Check (General)
+        # We skip this if it's a "negated negative" (like 'no damage') which we handle in Rule 5
+        if self.detect_negation(text) and not self.detect_negated_negatives(text):
             if model_sentiment == 'positive' and model_confidence < 0.8:
                 return {
                     'sentiment': 'negative',
                     'confidence': 0.75,
                     'source': 'rule',
-                    'reason': 'negation_detected'
+                    'reason': 'negated_positive'
                 }
-            elif model_sentiment == 'negative' and 'hindi' not in text:
-                # Double negation might make it positive
-                pass
+
+        # ✅ Rule 5: Strong Positive Signal Override (UPGRADED)
+        # Forced override even if model is 99% confident in negative
+        pos_count = sum(1 for kw in self.positive_keywords if kw.lower() in text.lower())
+        neg_count = sum(1 for kw in self.negative_keywords if kw.lower() in text.lower())
         
-        # Default: Trust the model
+        # 'no damage' or 'no issue' also counts as a positive score
+        if self.detect_negated_negatives(text):
+            pos_count += 2
+            
+        if model_sentiment in ['negative', 'neutral']:
+            # If we see 2+ strong positive words AND 0 negative words
+            if pos_count >= 2 and neg_count == 0:
+                return {
+                    'sentiment': 'positive',
+                    'confidence': 0.9,
+                    'source': 'rule',
+                    'reason': f'strong_positive_override (pos:{pos_count})'
+                }
+
         return {
             'sentiment': model_sentiment,
             'confidence': model_confidence,
@@ -249,7 +438,7 @@ class HybridSentimentAnalyzer:
             print(f"Raw Prediction Index: {prediction.item()}")
             print(f"Probabilities: {probs}")
         
-        label_map = {0: "postive", 1: "neutral", 2: "negative"}
+        label_map = {0: "positive", 1: "neutral", 2: "negative"}
         model_sentiment = label_map[prediction.item()]
         model_conf = float(model_confidence.item())
         
@@ -311,10 +500,10 @@ class OptimizedLearningHybridSentimentAnalyzer(HybridSentimentAnalyzer):
             
             if doc.exists:
                 self.override_count = doc.to_dict().get('count', 0)
-                print(f"📊 Loaded override counter: {self.override_count}")
+                print(f"API: Loaded override counter: {self.override_count}")
             else:
                 doc_ref.set({'count': 0, 'last_reset': datetime.now()})
-                print("📊 Initialized override counter")
+                print("API: Initialized override counter")
         except Exception as e:
             print(f"⚠️ Could not init logging: {e}")
             self.override_count = 0
@@ -340,9 +529,9 @@ class OptimizedLearningHybridSentimentAnalyzer(HybridSentimentAnalyzer):
                     self.logged_texts.add(data['text_hash'])
                     count += 1
             
-            print(f"✅ Loaded {count} existing log hashes")
+            print(f"API: Loaded {count} existing log hashes")
         except Exception as e:
-            print(f"⚠️ Could not load logged texts: {e}")
+            print(f"API: Could not load logged texts: {e}")
     
     def get_text_hash(self, text: str) -> str:
         """Generate MD5 hash for text deduplication"""
@@ -363,10 +552,10 @@ class OptimizedLearningHybridSentimentAnalyzer(HybridSentimentAnalyzer):
                     'count': self.override_count, 
                     'last_updated': datetime.now()
                 })
-                print(f"📊 Counter updated: {self.override_count}")
+                print(f"API: Counter updated: {self.override_count}")
             
             if self.override_count >= 1000 and self.override_count % 1000 == 0:
-                print(f"🔥 MILESTONE: {self.override_count} overrides - Ready for retraining!")
+                print(f"API: MILESTONE: {self.override_count} overrides - Ready for retraining!")
                 self._create_notification()
                 
         except Exception as e:
@@ -384,7 +573,7 @@ class OptimizedLearningHybridSentimentAnalyzer(HybridSentimentAnalyzer):
             }
             self.firestore_client.collection('system_notifications').add(notif)
         except Exception as e:
-            print(f"⚠️ Notification error: {e}")
+            print(f"API: Notification error: {e}")
     
     def log_override(self, text: str, model_result: dict, final_result: dict):
         """
@@ -484,7 +673,7 @@ class OptimizedLearningHybridSentimentAnalyzer(HybridSentimentAnalyzer):
             self.pending_logs.clear()
             
         except Exception as e:
-            print(f"⚠️ Batch logging error: {e}")
+            print(f"API: Batch logging error: {e}")
             self.pending_logs.clear()  # ✅ Clear to prevent memory leak
     
     def predict(self, text: str, return_details: bool = False) -> Dict:
@@ -533,7 +722,7 @@ class OptimizedLearningHybridSentimentAnalyzer(HybridSentimentAnalyzer):
         ✅ Cleanup: Flush remaining logs on shutdown
         """
         if hasattr(self, 'pending_logs') and self.pending_logs:
-            print("🧹 Flushing remaining logs on shutdown...")
+            print("API: Flushing remaining logs on shutdown...")
             self._flush_logs()
         
         if hasattr(self, 'executor'):
@@ -569,16 +758,16 @@ except Exception:
 
 # ---- Directories ----
 BASE_DIR = os.path.dirname(__file__)
-MODEL_DIR = os.path.join(BASE_DIR, "karllonganisa")
+MODEL_DIR = os.path.join(BASE_DIR, "sentiview")
 
 # ---- Load Model ----
-print("🔄 Loading model...")
+print("Loading model...")
 tokenizer = AutoTokenizer.from_pretrained(MODEL_DIR)
 model = AutoModelForSequenceClassification.from_pretrained(MODEL_DIR)
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 model.to(device)
 model.eval()
-print(f"✅ Model loaded on {device}")
+print(f"Model loaded on {device}")
 
 # ============================================
 # LOGGING HELPER FUNCTIONS
@@ -594,9 +783,9 @@ def log_system_activity(firestore_client, activity_type: str, details: dict):
             'timestamp': datetime.now(),
             'details': details
         })
-        print(f"📝 Logged: {activity_type}")
+        print(f"API: Logged: {activity_type}")
     except Exception as e:
-        print(f"⚠️ Logging error: {e}")
+        print(f"Logging error: {e}")
 
 
 def log_analysis_to_firestore(firestore_client, product_name: str, result: dict, uid: str = None, product_id: str = None):
@@ -621,18 +810,18 @@ def log_analysis_to_firestore(firestore_client, product_name: str, result: dict,
             log_data['product_type'] = 'admin_product'
         
         firestore_client.collection('analysis_logs').add(log_data)
-        print(f"📊 Logged analysis: {product_name} (type: {log_data['product_type']})")
+        print(f"API: Logged analysis: {product_name} (type: {log_data['product_type']})")
     except Exception as e:
-        print(f"⚠️ Analysis logging error: {e}")
+        print(f"API: Analysis logging error: {e}")
 
 # ---- Initialize Firestore ----
 firestore_client = None
 if FIRESTORE_AVAILABLE:
     try:
-        key_path = os.path.join(BASE_DIR, "serviceAccountKey.json")
+        key_path = os.path.join(BASE_DIR, "seviceKey.json")
         creds = service_account.Credentials.from_service_account_file(key_path)
         firestore_client = firestore.Client(credentials=creds, project=creds.project_id)
-        print("✅ Firestore client initialized")
+        print("API: Firestore client initialized")
         
         # Log startup
         log_system_activity(firestore_client, 'api_startup', {
@@ -642,11 +831,11 @@ if FIRESTORE_AVAILABLE:
         })
     except Exception as e:
         firestore_client = None
-        print(f"⚠️ Firestore initialization failed: {e}")
+        print(f"API: Firestore initialization failed: {e}")
 
 # ---- Initialize OPTIMIZED Learning Hybrid Analyzer ----
 hybrid_analyzer = OptimizedLearningHybridSentimentAnalyzer(model, tokenizer, device, firestore_client)
-print("✅ Optimized hybrid analyzer initialized (Async + Batch + Deduplication)")
+print("API: Optimized hybrid analyzer initialized (Async + Batch + Deduplication)")
 
 
 # ---- FastAPI ----
@@ -681,7 +870,7 @@ def cached_read_csv(url: str) -> Optional[pd.DataFrame]:
         resp.raise_for_status()
         return pd.read_csv(io.StringIO(resp.content.decode("utf-8")), dtype=str)
     except Exception as e:
-        print(f"❌ CSV load error: {e}")
+        print(f"API: CSV load error: {e}")
         return None
 
 def get_text_hash(text: str) -> str:
@@ -705,17 +894,27 @@ def batch_predict_cached(texts: List[str]) -> List[str]:
     # Process uncached
     if uncached:
         predictions = hybrid_analyzer.batch_predict(uncached)
-        for idx, pred in zip(uncached_indices, predictions):
-            results[idx] = pred
-            text_hash = get_text_hash(uncached[uncached_indices.index(idx)])
+        for j, (orig_idx, pred) in enumerate(zip(uncached_indices, predictions)):
+            results[orig_idx] = pred
+            text_hash = get_text_hash(uncached[j])
             sentiment_cache[text_hash] = {'sentiment': pred}
-    
+
     return results
 
 
 def load_product_file(name: str) -> Optional[pd.DataFrame]:
     if firestore_client:
         try:
+            # First try assuming the 'name' parameter is actually a document ID
+            doc_ref = firestore_client.collection("products").document(name)
+            doc_snap = doc_ref.get()
+            if doc_snap.exists:
+                data = doc_snap.to_dict()
+                file_url = data.get("fileURL") or data.get("fileUrl") or data.get("file_url")
+                if file_url:
+                    return cached_read_csv(file_url)
+                    
+            # Fallback for older usages: search by the literal name field
             docs = (
                 firestore_client
                 .collection("products")
@@ -756,8 +955,126 @@ def load_user_product_file_by_id(product_id: str) -> Optional[pd.DataFrame]:
         return cached_read_csv(file_url)
         
     except Exception as e:
-        print(f"❌ Error loading file: {e}")
+        print(f"API: Error loading file: {e}")
         return None
+
+def load_product_file_by_doc_id(product_id: str) -> Optional[pd.DataFrame]:
+    """
+    Load CSV file using the Firestore document ID from the 'products' collection.
+    This is for admin products where only fileURL is stored.
+    """
+    if not firestore_client:
+        return None
+    try:
+        doc_ref = firestore_client.collection("products").document(product_id)
+        doc_snap = doc_ref.get()
+        if not doc_snap.exists:
+            return None
+        data = doc_snap.to_dict()
+        file_url = data.get("fileURL") or data.get("fileUrl") or data.get("file_url")
+        if not file_url:
+            return None
+        return cached_read_csv(file_url)
+    except Exception as e:
+        print(f"API: Error loading file by doc ID: {e}")
+        return None
+
+
+def extract_csv_metadata(df: pd.DataFrame) -> dict:
+    """
+    Extract product & shop metadata from the FIRST ROW of a CSV.
+    The CSV is expected to have columns like:
+    Platform, Product Link, Product Name, Price, Star Rating,
+    Product Description, Category, Shop Image, Shop Link, Shop Name,
+    Image 1, Image 2, Image 3, Total Reviews, etc.
+    """
+    if df is None or df.empty:
+        return {}
+
+    first_row = df.iloc[0]
+
+    def get_val(row, possible_names, default=""):
+        for name in possible_names:
+            for col in df.columns:
+                if col.strip().lower() == name.strip().lower():
+                    val = row.get(col, default)
+                    if pd.notna(val) and str(val).strip():
+                        return str(val).strip()
+        return default
+
+    # Product metadata
+    product_name = get_val(first_row, ["Product Name", "ProductName", "product_name", "name"])
+    platform = get_val(first_row, ["Platform", "platform"])
+    product_link = get_val(first_row, ["Product Link", "ProductLink", "product_link", "productURL"])
+    price = get_val(first_row, ["Price", "price"], "0")
+    star_rating = get_val(first_row, ["Star Rating", "StarRating", "star_rating", "product_rating"], "0")
+    description = get_val(first_row, ["Product Description", "ProductDescription", "product_description", "description"])
+    category = get_val(first_row, ["Category", "category"])
+
+    # Shop metadata
+    shop_name = get_val(first_row, ["Shop Name", "ShopName", "shop_name", "shopName"])
+    shop_image = get_val(first_row, ["Shop Image", "ShopImage", "shop_image", "shopImage"])
+    shop_link = get_val(first_row, ["Shop Link", "ShopLink", "shop_link", "shopURL", "Shop URL"])
+
+    # Product images
+    image1 = get_val(first_row, ["Image 1", "Image1", "image_1", "image1"])
+    image2 = get_val(first_row, ["Image 2", "Image2", "image_2", "image2"])
+    image3 = get_val(first_row, ["Image 3", "Image3", "image_3", "image3"])
+    image4 = get_val(first_row, ["Image 4", "Image4", "image_4", "image4"])
+    image5 = get_val(first_row, ["Image 5", "Image5", "image_5", "image5"])
+    images = [img for img in [image1, image2, image3, image4, image5] if img]
+
+
+    # Total reviews - get from column or count rows
+    total_reviews_str = get_val(first_row, ["Total Reviews", "TotalReviews", "total_reviews"], "0")
+    try:
+        total_reviews = int(float(total_reviews_str))
+    except:
+        total_reviews = 0
+    
+    # If total_reviews is 0 or missing, count the review rows
+    if total_reviews == 0:
+        review_col = next((c for c in df.columns if c.strip().lower() in 
+                          ["review", "reviews", "text", "comment", "feedback", "message", "comment text", "reviewtext"]), None)
+        if review_col:
+            total_reviews = df[review_col].dropna().shape[0]
+
+    # Star rating parsing
+    try:
+        star_rating_float = float(star_rating)
+    except:
+        star_rating_float = 0.0
+
+    # If star rating is 0, calculate average from the reviews' rating column
+    if star_rating_float == 0.0:
+        rating_col = next((c for c in df.columns if c.lower() == 'star rating'), next((c for c in df.columns if 'rating' in c.lower() or 'star' in c.lower()), None))
+        if rating_col:
+            valid_ratings = pd.to_numeric(df[rating_col], errors='coerce').dropna()
+            if not valid_ratings.empty:
+                star_rating_float = round(float(valid_ratings.mean()), 1)
+
+    # Price parsing
+    try:
+        price_float = float(str(price).replace(",", "").replace("₱", "").replace("$", "").strip())
+    except:
+        price_float = 0.0
+
+    return {
+        "name": product_name,
+        "platform": platform,
+        "productLink": product_link,
+        "price": price_float,
+        "starRating": star_rating_float,
+        "description": description,
+        "category": category,
+        "shopName": shop_name,
+        "shopImage": shop_image,
+        "shopLink": shop_link,
+        "images": images,
+        "image": images[0] if images else "",
+        "totalReviews": total_reviews,
+    }
+
 
 # ============================================
 # KEYWORD EXTRACTION
@@ -878,32 +1195,14 @@ keyword_extractor = KeywordExtractor()
 
 def apply_star_rating_logic(sentiments, ratings):
     """
-    STRICT LOGIC:
+    STRICT LOGIC: (DISABLED as per user request to follow ML Model Sentiment only)
     - 4 to 5 Stars -> Positive
     - 3 Stars -> Neutral
     - 1 to 2 Stars -> Negative
     """
-    corrected_sentiments = []
-    
-    if not ratings or len(ratings) != len(sentiments):
-        return sentiments
+    # Return sentiments unchanged to prioritize ML model text analysis over star ratings
+    return sentiments
 
-    for sentiment, rating in zip(sentiments, ratings):
-        try:
-            r = int(float(str(rating)))
-            
-            if r >= 4:
-                corrected_sentiments.append('positive')  # 4-5 Stars = Positive
-            elif r == 3:
-                corrected_sentiments.append('neutral')   # 3 Stars = Neutral
-            elif r <= 2:
-                corrected_sentiments.append('negative')  # 1-2 Stars = Negative
-            else:
-                corrected_sentiments.append(sentiment)   # Fallback
-        except (ValueError, TypeError):
-            corrected_sentiments.append(sentiment)       # Fallback for invalid ratings
-            
-    return corrected_sentiments
 
 # ============================================
 # API ROUTES
@@ -928,6 +1227,236 @@ def root():
             "caching": "In-memory + LRU"
         }
     }
+
+# ============================================
+# CSV-FIRST DATA ENDPOINTS
+# These replace direct Firestore reads from the frontend.
+# All product/shop metadata now comes from the CSV.
+# ============================================
+
+@app.get("/product_info/{product_id}")
+def get_product_info(product_id: str):
+    """
+    Get full product metadata from CSV by Firestore document ID.
+    Returns: name, platform, category, description, images, shop details,
+    star rating, total reviews, price, product link.
+    """
+    if not firestore_client:
+        raise HTTPException(status_code=500, detail="Firestore not available")
+
+    try:
+        doc_ref = firestore_client.collection("products").document(product_id)
+        doc_snap = doc_ref.get()
+
+        if not doc_snap.exists:
+            raise HTTPException(status_code=404, detail="Product not found")
+
+        data = doc_snap.to_dict()
+        file_url = data.get("fileURL") or data.get("fileUrl") or data.get("file_url")
+
+        if not file_url:
+            raise HTTPException(status_code=404, detail="No CSV file associated with this product")
+
+        df = cached_read_csv(file_url)
+        if df is None or df.empty:
+            raise HTTPException(status_code=500, detail="Could not read CSV file")
+
+        metadata = extract_csv_metadata(df)
+        metadata["id"] = product_id
+        metadata["fileURL"] = file_url
+        metadata["fileType"] = data.get("fileType", "text/csv")
+        metadata["updatedAt"] = str(data.get("updatedAt", ""))
+
+        # Add shop object for easy frontend consumption
+        metadata["shop"] = {
+            "shopName": metadata.get("shopName", ""),
+            "shopImage": metadata.get("shopImage", ""),
+            "shopURL": metadata.get("shopLink", ""),
+        }
+
+        return metadata
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"❌ Error in /product_info/{product_id}: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/product_info_user")
+def get_product_info_user(uid: str, product_id: str):
+    """
+    Get full metadata from a user's uploaded CSV by Firestore document ID.
+    Reads from the UsersProduct collection.
+    """
+    if not firestore_client:
+        raise HTTPException(status_code=500, detail="Firestore not available")
+        
+    try:
+        doc_ref = firestore_client.collection("UsersProduct").document(product_id)
+        doc_snap = doc_ref.get()
+        
+        if not doc_snap.exists:
+            raise HTTPException(status_code=404, detail="Product not found")
+            
+        data = doc_snap.to_dict()
+        file_url = data.get("fileURL")
+        
+        if not file_url:
+            raise HTTPException(status_code=404, detail="No CSV file associated with this product")
+            
+        df = cached_read_csv(file_url)
+        if df is None or df.empty:
+            raise HTTPException(status_code=500, detail="Could not read CSV file")
+            
+        metadata = extract_csv_metadata(df)
+        metadata["id"] = product_id
+        metadata["fileURL"] = file_url
+        metadata["fileType"] = data.get("fileType", "text/csv")
+        metadata["createdAt"] = data.get("createdAt", "")
+        
+        # Add shop object for easy frontend consumption
+        metadata["shop"] = {
+            "shopName": metadata.get("shopName", ""),
+            "shopImage": metadata.get("shopImage", ""),
+            "shopURL": metadata.get("shopLink", ""),
+        }
+        
+        return metadata
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"❌ Error in /product_info_user: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+
+@app.get("/all_products")
+def get_all_products():
+    """
+    Get ALL products with metadata extracted from their CSV files.
+    Replaces the frontend's direct Firestore collection read.
+    """
+    if not firestore_client:
+        return {"products": [], "total": 0}
+
+    try:
+        docs = firestore_client.collection("products").stream()
+        products = []
+
+        for doc_snap in docs:
+            product_id = doc_snap.id
+            data = doc_snap.to_dict()
+            file_url = data.get("fileURL") or data.get("fileUrl") or data.get("file_url")
+
+            if not file_url:
+                print(f"⚠️ Product {product_id} has no fileURL, skipping")
+                continue
+
+            try:
+                df = cached_read_csv(file_url)
+                if df is None or df.empty:
+                    print(f"⚠️ Could not read CSV for product {product_id}, skipping")
+                    continue
+
+                metadata = extract_csv_metadata(df)
+                metadata["id"] = product_id
+                metadata["fileURL"] = file_url
+                metadata["updatedAt"] = str(data.get("updatedAt", ""))
+
+                products.append(metadata)
+            except Exception as e:
+                print(f"⚠️ Error processing product {product_id}: {e}")
+                continue
+
+        print(f"✅ Loaded {len(products)} products from CSVs")
+        return {"products": products, "total": len(products)}
+
+    except Exception as e:
+        print(f"❌ Error in /all_products: {e}")
+        import traceback
+        traceback.print_exc()
+        return {"products": [], "total": 0, "error": str(e)}
+
+
+@app.get("/all_shops")
+def get_all_shops():
+    """
+    Get all unique shops derived from product CSV files.
+    Replaces the frontend's direct Firestore 'shops' collection read.
+    Deduplicates by shop name.
+    """
+    if not firestore_client:
+        return {"shops": [], "total": 0}
+
+    try:
+        docs = firestore_client.collection("products").stream()
+        shops_map = {}  # shopName -> shop data (dedup by name)
+
+        for doc_snap in docs:
+            data = doc_snap.to_dict()
+            file_url = data.get("fileURL") or data.get("fileUrl") or data.get("file_url")
+
+            if not file_url:
+                continue
+
+            try:
+                df = cached_read_csv(file_url)
+                if df is None or df.empty:
+                    continue
+
+                metadata = extract_csv_metadata(df)
+                shop_name = metadata.get("shopName", "").strip()
+
+                if not shop_name:
+                    continue
+
+                # Get the date from this product document
+                # doc_snap.create_time is the most reliable "first added" date
+                product_time = data.get("createdAt") or data.get("updatedAt") or doc_snap.create_time
+                
+                ts_secs = 0
+                try:
+                    if hasattr(product_time, "timestamp"):
+                        ts_secs = int(product_time.timestamp())
+                    elif hasattr(product_time, "seconds"):
+                        ts_secs = product_time.seconds
+                    else:
+                        dt = pd.to_datetime(product_time, errors='coerce')
+                        if pd.notnull(dt):
+                            ts_secs = int(dt.timestamp())
+                except:
+                    pass
+
+                if shop_name not in shops_map:
+                    # First time seeing this shop? Register it with this product's date
+                    shops_map[shop_name] = {
+                        "id": shop_name.lower().replace(" ", "_"),
+                        "shopName": shop_name,
+                        "shopImage": metadata.get("shopImage", ""),
+                        "shopURL": metadata.get("shopLink", ""),
+                        "platform": metadata.get("platform", ""),
+                        "shopDescription": "",
+                        "dateAdded": {"seconds": ts_secs} if ts_secs > 0 else None
+                    }
+                elif ts_secs > 0:
+                    # If we found an earlier product for this shop, update the date
+                    existing = shops_map[shop_name].get("dateAdded")
+                    existing_ts = existing.get("seconds", 0) if existing else 0
+                    if existing_ts == 0 or ts_secs < existing_ts:
+                        shops_map[shop_name]["dateAdded"] = {"seconds": ts_secs}
+            except Exception as e:
+                continue
+
+        shops_list = list(shops_map.values())
+        print(f"✅ Found {len(shops_list)} unique shops from CSVs")
+        return {"shops": shops_list, "total": len(shops_list)}
+
+    except Exception as e:
+        print(f"❌ Error in /all_shops: {e}")
+        return {"shops": [], "total": 0, "error": str(e)}
+
 
 @app.get("/predict_sentiment")
 async def predict_sentiment(
@@ -969,11 +1498,23 @@ async def predict_sentiment(
             "total_reviews": 0
         }
 
-    reviews = df[review_col].dropna().astype(str).tolist()
+    # Get the subset of rows that have reviews
+    df_clean = df.dropna(subset=[review_col])
+    reviews = df_clean[review_col].astype(str).tolist()
     total_reviews = len(reviews)
+    
+    # Find rating column (same logic as other endpoints)
+    rating_col = next((c for c in df.columns if c.lower() == 'stars'), 
+                      next((c for c in df.columns if c.lower() == 'star rating'),
+                      next((c for c in df.columns if 'rating' in c.lower() or 'star' in c.lower()), None)))
     
     # Process with hybrid analyzer
     sentiments = batch_predict_cached(reviews)
+
+    # ✅ Apply star rating correction (same as /aspect_reviews, /detailed_reviews_paginated)
+    if rating_col:
+        ratings = df_clean[rating_col].tolist()
+        sentiments = apply_star_rating_logic(sentiments, ratings)
 
     pos = sentiments.count("positive")
     neu = sentiments.count("neutral")
@@ -1038,7 +1579,7 @@ def detailed_reviews_paginated(
         }
     
     review_col = next((c for c in df.columns if c.lower() in map(str.lower, possible_cols)), None)
-    rating_col = next((c for c in df.columns if 'rating' in c.lower() or 'star' in c.lower()), None)
+    rating_col = next((c for c in df.columns if c.lower() == 'star rating'), next((c for c in df.columns if 'rating' in c.lower() or 'star' in c.lower()), None))
     date_col = next((c for c in df.columns if 'date' in c.lower() or 'time' in c.lower()), None)
     
     if not review_col:
@@ -1127,32 +1668,172 @@ def extract_keywords(
     sentiment: str = Query("positive"),
     top_n: int = Query(7)
 ):
+    """Same BERTopic pipeline as extract_keywords_user: model sentiment slice → overall_topics."""
     df = load_product_file(name)
     if df is None:
         return {"product": name, "sentiment": sentiment, "keywords": []}
-    
+
     review_col = next((c for c in df.columns if c.lower() in map(str.lower, possible_cols)), None)
     if not review_col:
         return {"product": name, "sentiment": sentiment, "keywords": []}
-    
-    reviews = df[review_col].dropna().astype(str).tolist()
+
+    df_clean = df.dropna(subset=[review_col])
+    reviews = df_clean[review_col].astype(str).tolist()
+    if not reviews:
+        return {"product": name, "sentiment": sentiment, "keywords": []}
+
+    sent_tab = (sentiment or "positive").strip().lower()
     sentiments = batch_predict_cached(reviews)
-    
-    if sentiment == 'positive':
-        filtered_reviews = [reviews[i] for i, s in enumerate(sentiments) if s == 'positive']
-    elif sentiment == 'negative':
-        filtered_reviews = [reviews[i] for i, s in enumerate(sentiments) if s == 'negative']
+
+    if sent_tab == "positive":
+        filtered_reviews = [reviews[i] for i, s in enumerate(sentiments) if s == "positive"]
+    elif sent_tab == "negative":
+        filtered_reviews = [reviews[i] for i, s in enumerate(sentiments) if s == "negative"]
     else:
         filtered_reviews = reviews
-    
-    keywords = keyword_extractor.extract_keywords(filtered_reviews, sentiment, top_n)
-    
+
+    MIN_REVIEWS_THRESHOLD = 4
+    if len(filtered_reviews) < MIN_REVIEWS_THRESHOLD and sent_tab in ["positive", "negative"]:
+        print(f"⚠️ Skipping Admin extraction: Only {len(filtered_reviews)} {sent_tab} reviews (min {MIN_REVIEWS_THRESHOLD} required)")
+        return {
+            "product": name,
+            "sentiment": sent_tab,
+            "keywords": [],
+            "total_reviews_analyzed": len(reviews),
+            "nlp_engine": "BERTopic (skipped)",
+            "keyword_scope": "too_few_reviews"
+        }
+
+    keyword_scope = "filtered"
+    corpus = filtered_reviews
+    if not corpus:
+        corpus = reviews
+        keyword_scope = "all_reviews_fallback"
+
+    print(f"🔄 Admin BERTopic: {len(corpus)} reviews (tab={sent_tab}, scope={keyword_scope})")
+    bert_results = bert_topic.generate_review_topics(corpus, None)
+    raw_topics = bert_results.get("overall_topics", {})
+    keywords = transform_topics_to_keywords(raw_topics, top_n)
+
+    if not keywords and filtered_reviews and keyword_scope == "filtered":
+        bert_results = bert_topic.generate_review_topics(reviews, None)
+        raw_topics = bert_results.get("overall_topics", {})
+        keywords = transform_topics_to_keywords(raw_topics, top_n)
+        keyword_scope = "all_reviews_fallback"
+
+    if not keywords:
+        keywords = bert_topic.keywords_as_ui_list(reviews, top_n)
+        keyword_scope = f"{keyword_scope}+lexical_fallback"
+
+    if sent_tab == "negative":
+        keywords = filter_negative_keywords_drop_positive_only(keywords, top_n)
+
+    print(f"✅ Returning {len(keywords)} Admin BERTopic keywords (scope={keyword_scope})")
+
     return {
         "product": name,
-        "sentiment": sentiment,
+        "sentiment": sent_tab,
         "keywords": keywords,
-        "total_reviews_analyzed": len(filtered_reviews)
+        "total_reviews_analyzed": len(reviews),
+        "nlp_engine": "BERTopic",
+        "keyword_scope": keyword_scope,
     }
+
+
+# ─── Praises & Complaints Extraction ────────────────────────────────
+def extract_praises_and_complaints(reviews, sentiments, top_n=5):
+    """
+    Extract top praises and complaints from reviews using pattern matching.
+    Uses PRAISE_PATTERNS and COMPLAINT_PATTERNS from praise_complaints_config.py.
+    Supports English, Tagalog, and Taglish reviews.
+    """
+    praise_counts = {}   # label -> count
+    complaint_counts = {}  # label -> count
+
+    for i, review in enumerate(reviews):
+        review_lower = review.lower().strip()
+        sentiment = sentiments[i].lower() if i < len(sentiments) else "neutral"
+
+        # Only look for praises in positive reviews
+        if sentiment == "positive":
+            for pattern_key, pattern in PRAISE_PATTERNS.items():
+                # Check if any keyword exists in the review
+                has_keyword = any(kw in review_lower for kw in pattern['keywords'])
+                if not has_keyword:
+                    continue
+                # Check if any positive context phrase appears
+                has_context = any(ctx.lower() in review_lower for ctx in pattern['positive_contexts'])
+                if has_context:
+                    label = pattern['label']
+                    praise_counts[label] = praise_counts.get(label, 0) + 1
+
+        # Only look for complaints in negative reviews
+        if sentiment == "negative":
+            for pattern_key, pattern in COMPLAINT_PATTERNS.items():
+                has_keyword = any(kw in review_lower for kw in pattern['keywords'])
+                if not has_keyword:
+                    continue
+                has_context = any(ctx.lower() in review_lower for ctx in pattern['negative_contexts'])
+                if has_context:
+                    label = pattern['label']
+                    complaint_counts[label] = complaint_counts.get(label, 0) + 1
+
+    # Sort by frequency and take top N
+    top_praises = sorted(praise_counts.items(), key=lambda x: x[1], reverse=True)[:top_n]
+    top_complaints = sorted(complaint_counts.items(), key=lambda x: x[1], reverse=True)[:top_n]
+
+    return {
+        "praises": [{"label": label, "count": count} for label, count in top_praises],
+        "complaints": [{"label": label, "count": count} for label, count in top_complaints],
+    }
+
+
+@app.get("/top_praises_complaints")
+def top_praises_complaints(
+    name: str = Query(..., description="Product name"),
+    top_n: int = Query(5, description="Number of top items to return")
+):
+    """
+    Admin endpoint: Extract top praises & complaints from a product's reviews.
+    Uses pattern matching with praise_complaints_config.py.
+    """
+    df = load_product_file(name)
+    if df is None:
+        return {"product": name, "praises": [], "complaints": [], "error": "Product not found"}
+
+    review_col = next((c for c in df.columns if c.lower() in map(str.lower, possible_cols)), None)
+    if not review_col:
+        return {"product": name, "praises": [], "complaints": [], "error": "Review column not found"}
+
+    rating_col = next((c for c in df.columns if c.lower() == 'stars'),
+                      next((c for c in df.columns if c.lower() == 'star rating'),
+                      next((c for c in df.columns if 'rating' in c.lower() or 'star' in c.lower()), None)))
+
+    df_clean = df.dropna(subset=[review_col])
+    reviews = df_clean[review_col].astype(str).tolist()
+
+    if not reviews:
+        return {"product": name, "praises": [], "complaints": []}
+
+    # Get sentiments
+    sentiments = batch_predict_cached(reviews)
+
+    # Apply star rating correction
+    if rating_col:
+        ratings = df_clean[rating_col].tolist()
+        sentiments = apply_star_rating_logic(sentiments, ratings)
+
+    result = extract_praises_and_complaints(reviews, sentiments, top_n)
+
+    print(f"✅ Praises & Complaints for '{name}': {len(result['praises'])} praises, {len(result['complaints'])} complaints")
+
+    return {
+        "product": name,
+        "praises": result["praises"],
+        "complaints": result["complaints"],
+        "total_reviews_analyzed": len(reviews),
+    }
+
 
 @app.get("/sentiment_by_star_rating")
 def sentiment_by_star_rating(name: str = Query(...)):
@@ -1161,7 +1842,7 @@ def sentiment_by_star_rating(name: str = Query(...)):
         return {"product": name, "star_ratings": [], "error": "Product file not found"}
     
     review_col = next((c for c in df.columns if c.lower() in map(str.lower, possible_cols)), None)
-    rating_col = next((c for c in df.columns if 'rating' in c.lower() or 'star' in c.lower()), None)
+    rating_col = next((c for c in df.columns if c.lower() == 'stars'), next((c for c in df.columns if 'rating' in c.lower() or 'star' in c.lower()), None))
     
     if not review_col or not rating_col:
         return {"product": name, "star_ratings": [], "error": "Review or rating column not found"}
@@ -1223,7 +1904,7 @@ def aspect_reviews(
         return {"product": name, "reviews": [], "total": 0, "error": "Product file not found"}
     
     review_col = next((c for c in df.columns if c.lower() in map(str.lower, possible_cols)), None)
-    rating_col = next((c for c in df.columns if 'rating' in c.lower() or 'star' in c.lower()), None)
+    rating_col = next((c for c in df.columns if c.lower() == 'stars'), next((c for c in df.columns if 'rating' in c.lower() or 'star' in c.lower()), None))
     date_col = next((c for c in df.columns if 'date' in c.lower() or 'time' in c.lower()), None)
     
     if not review_col:
@@ -1442,11 +2123,15 @@ def aspect_sentiment_chart(name: str = Query(...)):
     }
 
 @app.get("/overall_sentiment")
-def overall_sentiment():
+def overall_sentiment(period: str = Query("all")):
     if not firestore_client:
-        return {"counts": {"Positive":0,"Neutral":0,"Negative":0}, "total_reviews": 0}
+        return {"counts": {"Positive":0, "Neutral":0, "Negative":0}, "total_reviews": 0, "growth": 0}
 
     total_positive = total_neutral = total_negative = 0
+    total_reviews_current = 0
+    total_reviews_previous = 0
+
+    c_start, c_end, p_start, p_end = get_period_date_ranges(period)
 
     try:
         products = (
@@ -1463,21 +2148,53 @@ def overall_sentiment():
                 continue
 
             df = cached_read_csv(file_url)
-            if df is None:
+            if df is None or df.empty:
                 continue
 
             review_col = next((c for c in df.columns if c.lower() in map(str.lower, possible_cols)), None)
             if not review_col:
                 continue
+                
+            date_col = find_date_column(df)
+            
+            # Find star rating column
+            star_col = next((c for c in df.columns if "star rating" in c.lower() or "stars" in c.lower() or "rating" in c.lower()), None)
 
-            revs = df[review_col].dropna().astype(str).tolist()
+            # Get the subset of rows that have reviews
+            df_clean = df.dropna(subset=[review_col]).copy()
+            
+            # Convert date column to datetime if filtering is enabled
+            if date_col and c_start is not None:
+                df_clean[date_col] = pd.to_datetime(df_clean[date_col], errors='coerce')
+                
+                # Filter for Growth comparison (Previous Period)
+                df_prev = df_clean[(df_clean[date_col] >= p_start) & (df_clean[date_col] < p_end)]
+                total_reviews_previous += len(df_prev)
+                
+                # Filter for Current Stats
+                df_clean = df_clean[(df_clean[date_col] >= c_start) & (df_clean[date_col] <= c_end)]
+
+            total_reviews_current += len(df_clean)
+            
+            if df_clean.empty:
+                continue
+
+            revs = df_clean[review_col].astype(str).tolist()
+            
+            # Predict base ML sentiments
             sentiments = batch_predict_cached(revs)
+            
+            # Apply star rating logic correctly (pass lists)
+            if star_col:
+                ratings = df_clean[star_col].tolist()
+                sentiments = apply_star_rating_logic(sentiments, ratings)
 
-            total_positive += sentiments.count("positive")
-            total_neutral += sentiments.count("neutral")
-            total_negative += sentiments.count("negative")
+            total_positive += sentiments.count("positive") + sentiments.count("Positive")
+            total_neutral += sentiments.count("neutral") + sentiments.count("Neutral")
+            total_negative += sentiments.count("negative") + sentiments.count("Negative")
 
         total = total_positive + total_neutral + total_negative
+        growth = total_reviews_current - total_reviews_previous
 
         return {
             "counts": {
@@ -1485,7 +2202,9 @@ def overall_sentiment():
                 "Neutral": total_neutral,
                 "Negative": total_negative,
             },
-            "total_reviews": total
+            "total_reviews": total,
+            "growth": growth,
+            "period": period
         }
 
     except Exception as e:
@@ -1505,7 +2224,7 @@ def filtered_reviews(
         return {"product": name, "reviews": [], "total": 0, "filter": filter_type, "error": "Product file not found"}
     
     review_col = next((c for c in df.columns if c.lower() in map(str.lower, possible_cols)), None)
-    rating_col = next((c for c in df.columns if 'rating' in c.lower() or 'star' in c.lower()), None)
+    rating_col = next((c for c in df.columns if c.lower() == 'stars'), next((c for c in df.columns if 'rating' in c.lower() or 'star' in c.lower()), None))
     date_col = next((c for c in df.columns if 'date' in c.lower() or 'time' in c.lower()), None)
     
     if not review_col:
@@ -1648,6 +2367,23 @@ def products_summary_by_user(uid: str, background_tasks: BackgroundTasks = None)
             created_at = data.get("createdAt")
             user_uid = data.get("uid")
 
+            # ✅ Attempt to parse authentic Product Name from the CSV itself
+            if file_url:
+                try:
+                    df = cached_read_csv(file_url)
+                    if df is not None and not df.empty:
+                        metadata = extract_csv_metadata(df)
+                        
+                        csv_name = metadata.get("product_name") or metadata.get("ProductName") or metadata.get("name") or metadata.get("Product Name") or metadata.get("shopName")
+                        if csv_name and csv_name.strip():
+                            product_name = csv_name.strip()
+                            
+                        csv_platform = metadata.get("platform") or metadata.get("Platform")
+                        if csv_platform and csv_platform.strip():
+                            platform = csv_platform.strip()
+                except Exception as e:
+                    pass
+
             # ✅ Handle createdAt timestamp conversion
             if created_at:
                 try:
@@ -1772,6 +2508,29 @@ def products_summary_by_user(uid: str, background_tasks: BackgroundTasks = None)
             "products": [],
             "error": str(e)
         }
+
+@app.delete("/delete_user_product/{product_id}")
+def delete_user_product(product_id: str):
+    """
+    Delete a user product from Firestore
+    """
+    if not firestore_client:
+        raise HTTPException(status_code=500, detail="Firestore not available")
+    
+    try:
+        # 1. Delete from UsersProduct collection
+        firestore_client.collection("UsersProduct").document(product_id).delete()
+        
+        # 2. Also delete from analysis_logs if it exists
+        logs = firestore_client.collection("analysis_logs").where("product_id", "==", product_id).stream()
+        for log in logs:
+            log.reference.delete()
+            
+        print(f"🗑️ Deleted product: {product_id}")
+        return {"success": True, "message": f"Product {product_id} deleted successfully"}
+    except Exception as e:
+        print(f"❌ Error deleting product {product_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
         
 @app.post("/upload_user_product_sync")
 async def upload_user_product_sync(request: dict):
@@ -1791,6 +2550,22 @@ async def upload_user_product_sync(request: dict):
         
         print(f"📤 Upload: {product_name} by {uid}")
         
+        # ✅ Load CSV immediately to parse authentic Name and Platform
+        df = cached_read_csv(file_url)
+        if df is not None and not df.empty:
+            metadata = extract_csv_metadata(df)
+            csv_name = metadata.get("product_name") or metadata.get("ProductName") or metadata.get("name") or metadata.get("Product Name") or metadata.get("shopName")
+            if csv_name and csv_name.strip():
+                product_name = csv_name.strip()
+                
+            csv_platform = metadata.get("platform") or metadata.get("Platform")
+            if csv_platform and csv_platform.strip():
+                platform = csv_platform.strip()
+                
+            # fallback if still empty
+            if not product_name.strip():
+                product_name = file_name.split(".")[0]
+        
         # Save to Firestore
         doc_data = {
             "uid": uid,
@@ -1807,11 +2582,10 @@ async def upload_user_product_sync(request: dict):
         
         _, doc_ref = firestore_client.collection("UsersProduct").add(doc_data)
         product_id = doc_ref.id
-        print(f"✅ Saved: {product_id}")
+        print(f"✅ Saved: {product_id} with name {product_name}")
         
         # ✅ Analyze IMMEDIATELY (not background)
         print(f"🔄 Starting analysis...")
-        df = cached_read_csv(file_url)
         
         if df is None:
             return {
@@ -1940,41 +2714,14 @@ async def predict_sentiment_user(
             return {"error": "Unauthorized"}
         
         product_name = data.get("productName")
-        
-        # Check cache
-        if "sentimentAnalysis" in data:
-            sentiment = data["sentimentAnalysis"]
-            if "timestamp" in sentiment:
-                try:
-                    timestamp = sentiment["timestamp"]
-                    if isinstance(timestamp, str):
-                        from dateutil import parser
-                        timestamp = parser.parse(timestamp)
-                    
-                    age_hours = (datetime.now() - timestamp).total_seconds() / 3600
-                    if age_hours < 24:
-                        return {
-                            "product": product_name,
-                            "product_id": product_id,
-                            "counts": sentiment.get("counts", {}),
-                            "percentages": sentiment.get("percentages", {}),
-                            "total_reviews": sentiment.get("total_reviews", 0),
-                            "cached": True
-                        }
-                except:
-                    pass
-        
-        # Load file
-        df = load_user_product_file_by_id(product_id)
-        if df is None:
+
+        # Always run hybrid model on the current file (no Firestore short-circuit).
+        # Old cached sentimentAnalysis often disagreed with aspect / stars charts.
+        sub, review_col, reviews, sentiments = _user_product_reviews_with_model_sentiments(product_id)
+        if sub is None:
             return {"error": "Could not load file"}
-        
-        review_col = next((c for c in df.columns if c.lower() in map(str.lower, possible_cols)), None)
-        if not review_col:
+        if not review_col or not reviews:
             return {"error": "No review column"}
-        
-        reviews = df[review_col].dropna().astype(str).tolist()
-        sentiments = batch_predict_cached(reviews)
         
         pos = sentiments.count("positive")
         neu = sentiments.count("neutral")
@@ -2246,6 +2993,39 @@ def load_user_product_file_by_id(product_id: str) -> Optional[pd.DataFrame]:
         return None
 
 
+def _user_product_rating_col(df: pd.DataFrame):
+    """Prefer Stars, then Star Rating, then any rating/star column."""
+    return next(
+        (c for c in df.columns if c.lower() == "stars"),
+        next(
+            (c for c in df.columns if c.lower() == "star rating"),
+            next(
+                (c for c in df.columns if "rating" in c.lower() or "star" in c.lower()),
+                None,
+            ),
+        ),
+    )
+
+
+def _user_product_reviews_with_model_sentiments(product_id: str):
+    """
+    One hybrid-model sentiment label per CSV row (after dropna on review text).
+    Used so donut, aspect chart, and stars chart all read the same model output.
+    """
+    df = load_user_product_file_by_id(product_id)
+    if df is None or df.empty:
+        return None, None, [], []
+    review_col = next((c for c in df.columns if c.lower() in map(str.lower, possible_cols)), None)
+    if not review_col:
+        return None, None, [], []
+    sub = df.dropna(subset=[review_col]).reset_index(drop=True)
+    if sub.empty:
+        return sub, review_col, [], []
+    reviews = sub[review_col].astype(str).tolist()
+    sentiments = batch_predict_cached(reviews)
+    return sub, review_col, reviews, sentiments
+
+
 # 2️⃣ FIX: aspect_sentiment_chart_user
 @app.get("/aspect_sentiment_chart_user")
 def aspect_sentiment_chart_user(
@@ -2276,71 +3056,40 @@ def aspect_sentiment_chart_user(
             return {"error": "Unauthorized", "chartData": []}
         
         product_name = data.get("productName")
-        
-        # Check cache
-        if "aspectSentimentChart" in data:
-            cached = data["aspectSentimentChart"]
-            if "timestamp" in cached:
-                try:
-                    from dateutil import parser
-                    timestamp = parser.parse(cached["timestamp"]) if isinstance(cached["timestamp"], str) else cached["timestamp"]
-                    age_hours = (datetime.now() - timestamp).total_seconds() / 3600
-                    if age_hours < 24:
-                        print(f"✅ Returning cached aspect chart")
-                        return {
-                            "product": product_name,
-                            "product_id": product_id,
-                            "chartData": cached.get("chartData", []),
-                            "total_reviews": cached.get("total_reviews", 0),
-                            "cached": True
-                        }
-                except:
-                    pass
-        
-        # Load file using product_id
-        print(f"📂 Loading file for analysis")
-        df = load_user_product_file_by_id(product_id)
-        
-        if df is None:
+
+        print(f"📂 Loading file for analysis (model-aligned aspect chart)")
+        sub, review_col, reviews, sentiments = _user_product_reviews_with_model_sentiments(product_id)
+
+        if sub is None:
             print(f"❌ Could not load file")
             return {"product": product_name, "chartData": [], "error": "Could not load file"}
-        
-        review_col = next((c for c in df.columns if c.lower() in map(str.lower, possible_cols)), None)
-        if not review_col:
+        if not review_col or not reviews:
             print(f"❌ No review column found")
             return {"product": product_name, "chartData": [], "error": "No review column"}
-        
-        reviews = df[review_col].dropna().astype(str).tolist()
-        print(f"📊 Processing {len(reviews)} reviews")
-        
-        # Aspect whitelist
+
+        print(f"📊 Processing {len(reviews)} reviews (one model label per review → aspects)")
+
         whitelist = [
             "battery", "sound", "comfort", "shipping",
             "price", "connectivity", "performance", "quality",
             "durability", "appearance", "support", "design",
-            "value", "packaging", "speed", "build", "service"
+            "value", "packaging", "speed", "build", "service",
         ]
-        
-        batch_texts = []
+
         batch_aspects = []
-        for review in reviews:
+        aspect_sentiments = []
+        for review, sent in zip(reviews, sentiments):
             text = review.lower()
             for aspect in whitelist:
                 if aspect in text:
-                    batch_texts.append(review)
                     batch_aspects.append(aspect)
-        
-        if len(batch_texts) == 0:
+                    aspect_sentiments.append(sent)
+
+        if len(batch_aspects) == 0:
             print(f"⚠️ No aspects found")
             return {"product": product_name, "chartData": [], "message": "No aspects detected"}
-        
-        print(f"🔄 Predicting sentiment for {len(batch_texts)} aspect mentions")
-        sentiments = batch_predict_cached(batch_texts)
-        
-        df_aspect = pd.DataFrame({
-            "aspect": batch_aspects,
-            "sentiment": sentiments
-        })
+
+        df_aspect = pd.DataFrame({"aspect": batch_aspects, "sentiment": aspect_sentiments})
         
         summary = (
             df_aspect.groupby(["aspect", "sentiment"])
@@ -2394,12 +3143,13 @@ def extract_keywords_user(
     uid: str = Query(..., description="User ID"),
     product_id: str = Query(..., description="Product document ID"),
     sentiment: str = Query("positive", description="positive, negative, or all"),
-    top_n: int = Query(7, description="Number of top keywords")
+    top_n: int = Query(7, description="Number of top keywords"),
+    force: bool = Query(False, description="Force refresh and skip cache")
 ):
     """
     Extract keywords from a user's product reviews
     """
-    print(f"🔍 extract_keywords_user: uid={uid}, product_id={product_id}, sentiment={sentiment}")
+    print(f"🚀 CALL: extract_keywords_user | product_id={product_id} | sentiment={sentiment}")
     
     if not firestore_client:
         return {"error": "Firestore not configured", "keywords": []}
@@ -2418,78 +3168,196 @@ def extract_keywords_user(
             return {"error": "Unauthorized", "keywords": []}
         
         product_name = data.get("productName")
-        
-        # Check cache
-        cache_key = f"keywords_{sentiment}_{top_n}"
-        if "keywordCache" in data and cache_key in data["keywordCache"]:
-            cached_keywords = data["keywordCache"][cache_key]
-            if "timestamp" in cached_keywords:
-                try:
-                    from dateutil import parser
-                    timestamp = parser.parse(cached_keywords["timestamp"]) if isinstance(cached_keywords["timestamp"], str) else cached_keywords["timestamp"]
-                    age_hours = (datetime.now() - timestamp).total_seconds() / 3600
-                    if age_hours < 24:
-                        print(f"✅ Returning cached keywords")
-                        return {
-                            "product": product_name,
-                            "product_id": product_id,
-                            "sentiment": sentiment,
-                            "keywords": cached_keywords.get("keywords", []),
-                            "cached": True
-                        }
-                except:
-                    pass
-        
+        sent_tab = (sentiment or "positive").strip().lower()
+
+        # ✅ DISABLED CACHE: Force fresh extraction to apply new noise filters and thresholds
+        # cache_key = f"keywords_{sent_tab}_{top_n}"
+        # if not force and "keywordCache" in data and cache_key in data["keywordCache"]:
+        #     cached_keywords = data["keywordCache"][cache_key]
+        #     if "timestamp" in cached_keywords:
+        #         try:
+        #             from dateutil import parser
+        #             timestamp = parser.parse(cached_keywords["timestamp"]) if isinstance(cached_keywords["timestamp"], str) else cached_keywords["timestamp"]
+        #             age_hours = (datetime.now() - timestamp).total_seconds() / 3600
+        #             cached_list = cached_keywords.get("keywords") or []
+        #             if age_hours < 24 and len(cached_list) > 0:
+        #                 print(f"✅ Returning cached keywords")
+        #                 return {
+        #                     "product": product_name,
+        #                     "product_id": product_id,
+        #                     "sentiment": sent_tab,
+        #                     "keywords": cached_list,
+        #                     "cached": True
+        #                 }
+        #         except Exception:
+        #             pass
+
         # Load file
-        print(f"📂 Loading file")
+        print(f"📂 Loading file for BERTopic keywords")
         df = load_user_product_file_by_id(product_id)
-        
+
         if df is None:
-            return {"product": product_name, "sentiment": sentiment, "keywords": []}
-        
+            return {"product": product_name, "sentiment": sent_tab, "keywords": []}
+
         review_col = next((c for c in df.columns if c.lower() in map(str.lower, possible_cols)), None)
         if not review_col:
-            return {"product": product_name, "sentiment": sentiment, "keywords": []}
-        
+            return {"product": product_name, "sentiment": sent_tab, "keywords": []}
+
         reviews = df[review_col].dropna().astype(str).tolist()
         print(f"📊 Analyzing {len(reviews)} reviews")
-        
+
         sentiments = batch_predict_cached(reviews)
-        
-        # Filter by sentiment
-        if sentiment == 'positive':
-            filtered_reviews = [reviews[i] for i, s in enumerate(sentiments) if s == 'positive']
-        elif sentiment == 'negative':
-            filtered_reviews = [reviews[i] for i, s in enumerate(sentiments) if s == 'negative']
+
+        if sent_tab == "positive":
+            filtered_reviews = [reviews[i] for i, s in enumerate(sentiments) if s == "positive"]
+        elif sent_tab == "negative":
+            filtered_reviews = [reviews[i] for i, s in enumerate(sentiments) if s == "negative"]
         else:
             filtered_reviews = reviews
+
+        MIN_REVIEWS_THRESHOLD = 4
+        if len(filtered_reviews) < MIN_REVIEWS_THRESHOLD and sent_tab in ["positive", "negative"]:
+            print(f"⚠️ Skipping User extraction: Only {len(filtered_reviews)} {sent_tab} reviews (min {MIN_REVIEWS_THRESHOLD} required)")
+            return {
+                "product": product_name,
+                "product_id": product_id,
+                "sentiment": sent_tab,
+                "keywords": [],
+                "total_reviews_analyzed": len(reviews),
+                "nlp_engine": "BERTopic (skipped)",
+                "keyword_scope": "too_few_reviews"
+            }
+
+        keyword_scope = "filtered"
+        corpus = filtered_reviews
+        if not corpus:
+            corpus = reviews
+            keyword_scope = "all_reviews_fallback"
+
+        print(f"🔄 BERTopic processing {len(corpus)} reviews for {sent_tab} tab...")
+
+        # One corpus → overall_topics = true BERTopic output for this slice
+        bert_results = bert_topic.generate_review_topics(corpus, None)
+        raw_topics = bert_results.get("overall_topics", {})
+        print(f"🔍 Raw topics found: {len(raw_topics)}")
+
+        keywords = transform_topics_to_keywords(raw_topics, top_n)
+
+        if not keywords and filtered_reviews and keyword_scope == "filtered":
+            bert_results = bert_topic.generate_review_topics(reviews, None)
+            raw_topics = bert_results.get("overall_topics", {})
+            keywords = transform_topics_to_keywords(raw_topics, top_n)
+            keyword_scope = "all_reviews_fallback"
+
+        if not keywords:
+            keywords = bert_topic.keywords_as_ui_list(reviews, top_n)
+            keyword_scope = f"{keyword_scope}+lexical_fallback"
+
+        if sent_tab == "negative":
+            keywords = filter_negative_keywords_drop_positive_only(keywords, top_n)
+
+        # ✅ DISABLED CACHE UPDATE: Match the disabled read logic to avoid NameErrors
+        # keyword_cache = data.get("keywordCache", {})
+        # keyword_cache[cache_key] = {
+        #     "keywords": keywords,
+        #     "timestamp": datetime.now().isoformat()
+        # }
+        # doc_ref.update({"keywordCache": keyword_cache})
         
-        print(f"🔄 Extracting keywords from {len(filtered_reviews)} {sentiment} reviews")
-        keywords = keyword_extractor.extract_keywords(filtered_reviews, sentiment, top_n)
-        
-        # Cache in Firestore
-        keyword_cache = data.get("keywordCache", {})
-        keyword_cache[cache_key] = {
-            "keywords": keywords,
-            "timestamp": datetime.now().isoformat()
-        }
-        doc_ref.update({"keywordCache": keyword_cache})
-        
-        print(f"✅ Returning {len(keywords)} keywords")
+        print(f"✅ Returning {len(keywords)} BERTopic keywords for {sent_tab}")
         
         return {
             "product": product_name,
             "product_id": product_id,
-            "sentiment": sentiment,
+            "sentiment": sent_tab,
             "keywords": keywords,
-            "total_reviews_analyzed": len(filtered_reviews)
+            "total_reviews_analyzed": len(reviews),
+            "nlp_engine": "BERTopic",
+            "keyword_scope": keyword_scope,
         }
+
     
     except Exception as e:
         print(f"❌ Error: {e}")
         import traceback
         traceback.print_exc()
         return {"error": str(e), "keywords": []}
+
+
+# 3.5️⃣ NEW: Top Praises & Complaints (User)
+@app.get("/top_praises_complaints_user")
+def top_praises_complaints_user(
+    uid: str = Query(..., description="User ID"),
+    product_id: str = Query(..., description="Product document ID"),
+    top_n: int = Query(5, description="Number of top items to return")
+):
+    """
+    User endpoint: Extract top praises & complaints from a user's product reviews.
+    """
+    print(f"🔍 top_praises_complaints_user: uid={uid}, product_id={product_id}")
+
+    if not firestore_client:
+        return {"error": "Firestore not configured", "praises": [], "complaints": []}
+
+    try:
+        doc_ref = firestore_client.collection("UsersProduct").document(product_id)
+        doc = doc_ref.get()
+
+        if not doc.exists:
+            return {"error": "Product not found", "praises": [], "complaints": []}
+
+        data = doc.to_dict()
+
+        if data.get("uid") != uid:
+            return {"error": "Unauthorized", "praises": [], "complaints": []}
+
+        product_name = data.get("productName")
+        file_url = data.get("fileURL") or data.get("fileUrl") or data.get("file_url")
+
+        if not file_url:
+            return {"error": "No CSV file", "praises": [], "complaints": []}
+
+        df = cached_read_csv(file_url)
+        if df is None or df.empty:
+            return {"error": "Could not read CSV", "praises": [], "complaints": []}
+
+        review_col = next((c for c in df.columns if c.lower() in map(str.lower, possible_cols)), None)
+        if not review_col:
+            return {"error": "Review column not found", "praises": [], "complaints": []}
+
+        rating_col = next((c for c in df.columns if c.lower() == 'stars'),
+                          next((c for c in df.columns if c.lower() == 'star rating'),
+                          next((c for c in df.columns if 'rating' in c.lower() or 'star' in c.lower()), None)))
+
+        df_clean = df.dropna(subset=[review_col])
+        reviews = df_clean[review_col].astype(str).tolist()
+
+        if not reviews:
+            return {"product": product_name, "praises": [], "complaints": []}
+
+        sentiments = batch_predict_cached(reviews)
+
+        if rating_col:
+            ratings = df_clean[rating_col].tolist()
+            sentiments = apply_star_rating_logic(sentiments, ratings)
+
+        result = extract_praises_and_complaints(reviews, sentiments, top_n)
+
+        print(f"✅ User Praises & Complaints: {len(result['praises'])} praises, {len(result['complaints'])} complaints")
+
+        return {
+            "product": product_name,
+            "product_id": product_id,
+            "praises": result["praises"],
+            "complaints": result["complaints"],
+            "total_reviews_analyzed": len(reviews),
+        }
+
+    except Exception as e:
+        print(f"❌ Error in top_praises_complaints_user: {e}")
+        import traceback
+        traceback.print_exc()
+        return {"error": str(e), "praises": [], "complaints": []}
 
 
 # 4️⃣ FIX: sentiment_by_star_rating_user
@@ -2520,57 +3388,33 @@ def sentiment_by_star_rating_user(
             return {"error": "Unauthorized", "star_ratings": []}
         
         product_name = data.get("productName")
-        
-        # Check cache
-        if "starRatingSentiment" in data:
-            cached = data["starRatingSentiment"]
-            if "timestamp" in cached:
-                try:
-                    from dateutil import parser
-                    timestamp = parser.parse(cached["timestamp"]) if isinstance(cached["timestamp"], str) else cached["timestamp"]
-                    age_hours = (datetime.now() - timestamp).total_seconds() / 3600
-                    if age_hours < 24:
-                        print(f"✅ Returning cached star rating data")
-                        return {
-                            "product": product_name,
-                            "product_id": product_id,
-                            "star_ratings": cached.get("star_ratings", []),
-                            "total_reviews": cached.get("total_reviews", 0),
-                            "cached": True
-                        }
-                except:
-                    pass
-        
-        # Load file
-        print(f"📂 Loading file")
-        df = load_user_product_file_by_id(product_id)
-        
-        if df is None:
+
+        print(f"📂 Loading file (model-aligned star buckets)")
+        sub, review_col, reviews, sentiments = _user_product_reviews_with_model_sentiments(product_id)
+
+        if sub is None:
             return {"product": product_name, "star_ratings": [], "error": "Product file not found"}
-        
-        review_col = next((c for c in df.columns if c.lower() in map(str.lower, possible_cols)), None)
-        rating_col = next((c for c in df.columns if 'rating' in c.lower() or 'star' in c.lower()), None)
-        
-        if not review_col or not rating_col:
-            print(f"❌ Missing columns: review={review_col}, rating={rating_col}")
+        if not review_col or not reviews:
+            return {"product": product_name, "star_ratings": [], "error": "Review column not found"}
+
+        rating_col = _user_product_rating_col(sub)
+        if not rating_col:
+            print(f"❌ Missing rating column")
             return {"product": product_name, "star_ratings": [], "error": "Review or rating column not found"}
-        
-        df_clean = df[[review_col, rating_col]].dropna()
-        reviews = df_clean[review_col].astype(str).tolist()
-        ratings = df_clean[rating_col].tolist()
-        
-        print(f"📊 Analyzing {len(reviews)} reviews with ratings")
-        
-        sentiments = batch_predict_cached(reviews)
-        
+
+        print(f"📊 Bucketing {len(reviews)} reviews by stars (same model labels as summary)")
+
         star_data = {1: [], 2: [], 3: [], 4: [], 5: []}
-        
-        for rating, sentiment in zip(ratings, sentiments):
+
+        for i, sentiment in enumerate(sentiments):
+            raw = sub.iloc[i][rating_col]
+            if pd.isna(raw):
+                continue
             try:
-                star = int(float(rating))
+                star = int(float(str(raw).strip()))
                 if 1 <= star <= 5:
                     star_data[star].append(sentiment)
-            except:
+            except (TypeError, ValueError):
                 continue
         
         result = []
@@ -2696,8 +3540,10 @@ async def aspect_reviews_user(
         if not review_col:
             return {"product": product_name, "reviews": [], "error": "Review column not found"}
         
-        # Get optional columns
-        rating_col = next((c for c in df.columns if 'rating' in c.lower() or 'star' in c.lower()), None)
+        # Prefer CSV column "Stars", then "Star Rating", then any rating/star column
+        rating_col = next((c for c in df.columns if c.lower() == 'stars'),
+                          next((c for c in df.columns if c.lower() == 'star rating'),
+                          next((c for c in df.columns if 'rating' in c.lower() or 'star' in c.lower()), None)))
         date_col = next((c for c in df.columns if 'date' in c.lower()), None)
         user_col = next((c for c in df.columns if 'user' in c.lower() or 'name' in c.lower()), None)
         
@@ -2742,13 +3588,15 @@ async def aspect_reviews_user(
             if date_col and not pd.isna(row[date_col]):
                 date_str = str(row[date_col])
 
+            star_val = float(row[rating_col]) if rating_col and not pd.isna(row[rating_col]) else 0
             review_obj = {
                 "id": str(index),
                 "text": review_text,
                 "overall_sentiment": review_sentiment.capitalize(),
                 "aspects": review_aspects,
                 "aspect_sentiments": aspect_sentiments,
-                "rating": float(row[rating_col]) if rating_col and not pd.isna(row[rating_col]) else 0,
+                "stars": star_val,
+                "rating": star_val,
                 "date": date_str,
                 "user": str(row[user_col]) if user_col and not pd.isna(row[user_col]) else "Anonymous"
             }
@@ -3322,7 +4170,7 @@ async def health_check():
     return {
         "status": "healthy",
         "timestamp": datetime.now().isoformat(),
-        "model": "karllonganisa-optimized",
+        "model": "sentiview-optimized",
         "device": str(device),
         "firestore": firestore_status,
         "cache_sizes": {

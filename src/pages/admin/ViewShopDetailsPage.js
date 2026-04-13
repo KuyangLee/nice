@@ -34,25 +34,40 @@ function ViewShopDetailsPage({ shop, onBack }) {
 
   useEffect(() => {
     setIsProductsLoading(true);
-    const productsRef = collection(db, "products");
-    const q = query(
-      productsRef, 
-      where("shopId", "==", shop.id),
-      orderBy("createdAt", "desc") 
-    );
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const productsData = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      }));
-      setProducts(productsData);
-      setIsProductsLoading(false);
-    }, (error) => {
-      console.error("Error fetching products: ", error);
-      setIsProductsLoading(false);
-    });
-    return () => unsubscribe();
-  }, [shop.id]); 
+    let isMounted = true;
+
+    const fetchProducts = async () => {
+      try {
+        const response = await fetch("http://localhost:8000/all_products");
+        if (response.ok) {
+          const data = await response.json();
+          const allProducts = data.products || [];
+          
+          // Filter by shop name 
+          const shopProducts = allProducts.filter(p => 
+            p.shopName && shop.shopName && 
+            p.shopName.toLowerCase() === shop.shopName.toLowerCase()
+          );
+          
+          if (isMounted) {
+            setProducts(shopProducts);
+            setIsProductsLoading(false);
+          }
+        } else {
+          if (isMounted) setIsProductsLoading(false);
+        }
+      } catch (error) {
+        console.error("Error fetching products: ", error);
+        if (isMounted) setIsProductsLoading(false);
+      }
+    };
+
+    fetchProducts();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [shop.shopName]); 
 
   const formatDate = (timestamp) => {
     if (!timestamp) return "N/A";
@@ -137,12 +152,6 @@ function ViewShopDetailsPage({ shop, onBack }) {
       return (
         <div className="products-placeholder-ops">
           <p>This shop doesn't have any products yet.</p>
-          <button 
-            className="add-product-btn-placeholder-ops"
-            onClick={handleAddProduct}
-          >
-            <Plus size={16} /> Add First Product
-          </button>
         </div>
       );
     }
@@ -169,9 +178,9 @@ function ViewShopDetailsPage({ shop, onBack }) {
                   <h4 className="product-item-card-name-ops">{product.name}</h4>
                   
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    {product.productURL && (
+                    {product.productLink && (
                       <a 
-                        href={product.productURL} 
+                        href={product.productLink} 
                         target="_blank" 
                         rel="noopener noreferrer"
                         title="View Product"
@@ -304,13 +313,6 @@ function ViewShopDetailsPage({ shop, onBack }) {
               <Package size={22} />
               Products
             </div>
-            <button 
-              className="add-product-btn-ops"
-              onClick={handleAddProduct}
-            >
-              <Plus size={18} />
-              Add Product
-            </button>
           </div>
           
           <div className="products-section-content-ops">

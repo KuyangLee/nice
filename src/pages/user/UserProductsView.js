@@ -12,10 +12,9 @@ import {
   TrendingUp,
   ShoppingBag,
 } from "lucide-react";
-import { db } from "../../firebase";
-import { collection, getDocs } from "firebase/firestore";
 import "./UserProductsView.css";
 import "./Dashboard.css";
+
 
 // ═══════════════════════════════════════════════════════════
 // PARTIAL FILL STAR COMPONENT - "Section1PartialStar"
@@ -24,14 +23,14 @@ import "./Dashboard.css";
 const Section1PartialStar = ({ rating }) => {
   // Convert 0-5 rating to percentage (e.g., 4.5 = 90%, 3.0 = 60%)
   const fillPercent = Math.min(Math.max((rating / 5) * 100, 0), 100);
-  
+
   return (
     <span className="section1RatingStar">
       {/* Empty star (background) */}
       <Star className="section1RatingStar__empty" />
       {/* Filled star with clip-path based on rating */}
-      <Star 
-        className="section1RatingStar__filled" 
+      <Star
+        className="section1RatingStar__filled"
         style={{ clipPath: `inset(0 ${100 - fillPercent}% 0 0)` }}
       />
     </span>
@@ -44,78 +43,41 @@ function UserProductsView() {
   const [products, setProducts] = useState([]);
   const [shops, setShops] = useState([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
-  
+
   const [searchQuery, setSearchQuery] = useState("");
   const [filterPlatform, setFilterPlatform] = useState("All");
   const [filterCategory, setFilterCategory] = useState("All");
-  const [filterShop, setFilterShop] = useState("All");
   const [filterPlatformShops, setFilterPlatformShops] = useState("All");
-  
+
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
-  
+
   const [carouselIndex, setCarouselIndex] = useState(0);
 
   // PLATFORM ICON HELPER - Updated class names to platformAycon
   const getPlatformIcon = (platformName) => {
     const platformIcons = {
-      'Amazon': '/icons/IconAmazon.png',
-      'Shopee': '/icons/IconShopee.png',
-      'Lazada': '/icons/IconLazada.png',
-      'Yelp': '/icons/IconYelp.png',
+      'Amazon': '/Amazon.png',
+      'Shopee': '/shopee.png',
+      'Lazada': '/Lazada.png',
+      'Yelp': '/Yelp.png',
       'Steam': '/icons/IconSteam.png',
     };
-    
+
     return platformIcons[platformName] || null;
   };
 
   const fetchProducts = useCallback(async () => {
     setLoadingProducts(true);
     try {
-      const querySnapshot = await getDocs(collection(db, "products"));
-      const productsList = querySnapshot.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
+      const res = await fetch("http://localhost:8000/all_products");
+      const data = await res.json();
+      const productsList = (data.products || []).map((p) => ({
+        ...p,
+        numberOfReviews: p.totalReviews || 0,
+        starRating: p.starRating || 0,
       }));
-
-      const updated = await Promise.all(
-        productsList.map(async (product) => {
-          let numberOfReviews = 0;
-          let starRating = 0;
-
-          try {
-            const res1 = await fetch(
-              `http://localhost:8000/predict_sentiment?name=${encodeURIComponent(
-                product.name
-              )}`
-            );
-            const json1 = await res1.json();
-            numberOfReviews = json1.total_reviews || 0;
-          } catch {
-            numberOfReviews = 0;
-          }
-
-          try {
-            const res2 = await fetch(
-              `http://localhost:8000/product_stats?name=${encodeURIComponent(
-                product.name
-              )}`
-            );
-            const json2 = await res2.json();
-            starRating = json2.average_rating || 0;
-          } catch {
-            starRating = 0;
-          }
-
-          return {
-            ...product,
-            numberOfReviews,
-            starRating,
-          };
-        })
-      );
-
-      setProducts(updated);
+      setProducts(productsList);
     } catch (error) {
       console.error("Error fetching products:", error);
     } finally {
@@ -125,12 +87,9 @@ function UserProductsView() {
 
   const fetchShops = useCallback(async () => {
     try {
-      const querySnapshot = await getDocs(collection(db, "shops"));
-      const shopsData = querySnapshot.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-      }));
-      setShops(shopsData);
+      const res = await fetch("http://localhost:8000/all_shops");
+      const data = await res.json();
+      setShops(data.shops || []);
     } catch (error) {
       console.error("Error fetching shops:", error);
     }
@@ -144,8 +103,8 @@ function UserProductsView() {
   const productCountMap = useMemo(() => {
     const map = {};
     products.forEach((p) => {
-      if (p.shopId) {
-        map[p.shopId] = (map[p.shopId] || 0) + 1;
+      if (p.shopName) {
+        map[p.shopName] = (map[p.shopName] || 0) + 1;
       }
     });
     return map;
@@ -154,8 +113,8 @@ function UserProductsView() {
   const reviewCountMap = useMemo(() => {
     const map = {};
     products.forEach((p) => {
-      if (p.shopId) {
-        map[p.shopId] = (map[p.shopId] || 0) + (p.numberOfReviews || 0);
+      if (p.shopName) {
+        map[p.shopName] = (map[p.shopName] || 0) + (p.numberOfReviews || 0);
       }
     });
     return map;
@@ -165,13 +124,13 @@ function UserProductsView() {
     const map = {};
     const countMap = {};
     products.forEach((p) => {
-      if (p.shopId) {
-        map[p.shopId] = (map[p.shopId] || 0) + (p.starRating || 0);
-        countMap[p.shopId] = (countMap[p.shopId] || 0) + 1;
+      if (p.shopName) {
+        map[p.shopName] = (map[p.shopName] || 0) + (p.starRating || 0);
+        countMap[p.shopName] = (countMap[p.shopName] || 0) + 1;
       }
     });
-    Object.keys(map).forEach((shopId) => {
-      map[shopId] = map[shopId] / countMap[shopId];
+    Object.keys(map).forEach((shopName) => {
+      map[shopName] = map[shopName] / countMap[shopName];
     });
     return map;
   }, [products]);
@@ -185,30 +144,19 @@ function UserProductsView() {
       const matchesPlatform =
         filterPlatform === "All" || product.platform === filterPlatform;
       const matchesCategory =
-        filterCategory === "All" || product.category === filterCategory;
-      const matchesShop =
-        filterShop === "All" || product.shopId === filterShop;
-      return matchesSearch && matchesPlatform && matchesCategory && matchesShop;
+        filterCategory === "All" || (product.category && product.category.split(',').map(c => c.trim()).includes(filterCategory));
+      return matchesSearch && matchesPlatform && matchesCategory;
     });
-  }, [products, searchQuery, filterPlatform, filterCategory, filterShop]);
+  }, [products, searchQuery, filterPlatform, filterCategory]);
 
-  // Get available shops based on selected platform
-  const availableShops = useMemo(() => {
-    if (filterPlatform === "All") {
-      return shops;
-    }
-    return shops.filter(
-      (shop) => shop.platform?.toLowerCase() === filterPlatform.toLowerCase()
-    );
-  }, [shops, filterPlatform]);
-
-  // Reset shop filter when platform changes
-  useEffect(() => {
-    setFilterShop("All");
-  }, [filterPlatform]);
 
   const categories = useMemo(
-    () => ["All", ...new Set(products.map((p) => p.category).filter(Boolean))],
+    () => ["All", ...new Set(products.flatMap((p) => (p.category ? p.category.split(',').map(c => c.trim()) : [])).filter(Boolean))],
+    [products]
+  );
+
+  const platforms = useMemo(
+    () => ["All", ...new Set(products.map((p) => p.platform).filter(Boolean))],
     [products]
   );
 
@@ -221,14 +169,14 @@ function UserProductsView() {
       );
     }
     return filtered.sort((a, b) => {
-      const ratingA = shopRatingMap[a.id] || 0;
-      const ratingB = shopRatingMap[b.id] || 0;
+      const ratingA = shopRatingMap[a.shopName] || 0;
+      const ratingB = shopRatingMap[b.shopName] || 0;
       return ratingB - ratingA;
     });
   }, [shops, filterPlatformShops, shopRatingMap]);
 
   const totalPages = Math.ceil(filteredProducts.length / itemsPerPage);
-  
+
   const paginatedProducts = useMemo(() => {
     const startIndex = (currentPage - 1) * itemsPerPage;
     const endIndex = startIndex + itemsPerPage;
@@ -238,7 +186,7 @@ function UserProductsView() {
   const getPageNumbers = () => {
     const pages = [];
     const maxVisible = 7;
-    
+
     if (totalPages <= maxVisible) {
       for (let i = 1; i <= totalPages; i++) {
         pages.push(i);
@@ -266,13 +214,13 @@ function UserProductsView() {
         pages.push(totalPages);
       }
     }
-    
+
     return pages;
   };
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, filterPlatform, filterCategory, filterShop]);
+  }, [searchQuery, filterPlatform, filterCategory]);
 
   const cardsPerView = 2;
   const maxCarouselIndex = Math.max(0, filteredRecommendedShops.length - cardsPerView);
@@ -341,7 +289,7 @@ function UserProductsView() {
 
   return (
     <div className="user-products-view-redesigned">
-      
+
       {/* ═══════════════════════════════════════════════════════════
           HERO HEADER SECTION - "productsViewHero"
           ═══════════════════════════════════════════════════════════ */}
@@ -358,7 +306,7 @@ function UserProductsView() {
           </div>
         </div>
       </div>
-      
+
       {/* SECTION 1: RECOMMENDED SHOPS */}
       <section className="section-1-recommended-shops">
         <div className="section-1-container">
@@ -376,7 +324,7 @@ function UserProductsView() {
                 <h2 className="section-1-title">Recommended Shops by Platforms</h2>
               </div>
             </div>
-            
+
             <div className="section-1-filter-wrapper">
               <Filter className="filter-icon-glass" />
               <select
@@ -388,10 +336,9 @@ function UserProductsView() {
                 className="filter-select-glass"
               >
                 <option value="All">All Platforms</option>
-                <option value="Amazon">Amazon</option>
-                <option value="Yelp">Yelp</option>
-                <option value="Shopee">Shopee</option>
-                <option value="Lazada">Lazada</option>
+                {platforms.filter(p => p !== 'All').map((plat) => (
+                  <option key={plat} value={plat}>{plat}</option>
+                ))}
               </select>
             </div>
           </div>
@@ -407,26 +354,26 @@ function UserProductsView() {
                 >
                   {filteredRecommendedShops.map((shop) => {
                     const platformIcon = getPlatformIcon(shop.platform);
-                    const shopRating = shopRatingMap[shop.id] || 0;
-                    
+                    const shopRating = shopRatingMap[shop.shopName] || 0;
+
                     return (
-                      <div key={shop.id} className="section-1-shop-card">
+                      <div key={shop.shopName} className="section-1-shop-card">
                         <div className="section-1-shop-image-wrapper">
                           {shop.shopImage && (
                             <img src={shop.shopImage} alt={shop.shopName} className="section-1-shop-image" />
                           )}
                         </div>
-                        
+
                         <div className="section-1-shop-content">
                           <h3 className="section-1-shop-name">{shop.shopName}</h3>
                           <p className="section-1-shop-description">{shop.shopDescription}</p>
-                          
+
                           <div className="section-1-shop-stats">
                             <div className="section-1-stat">
                               {platformIcon ? (
-                                <img 
-                                  src={platformIcon} 
-                                  alt={shop.platform} 
+                                <img
+                                  src={platformIcon}
+                                  alt={shop.platform}
                                   className="platformAycon-small"
                                 />
                               ) : (
@@ -444,7 +391,7 @@ function UserProductsView() {
                                 {shopRating.toFixed(1)}
                               </span>
                             </div>
-                            
+
                             {shop.shopURL && (
                               <a
                                 href={shop.shopURL}
@@ -467,18 +414,16 @@ function UserProductsView() {
               {filteredRecommendedShops.length > cardsPerView && (
                 <>
                   <button
-                    className={`section-1-nav-btn section-1-nav-prev ${
-                      carouselIndex === 0 ? "disabled" : ""
-                    }`}
+                    className={`section-1-nav-btn section-1-nav-prev ${carouselIndex === 0 ? "disabled" : ""
+                      }`}
                     onClick={handlePrevShop}
                     disabled={carouselIndex === 0}
                   >
                     <ChevronLeft size={28} />
                   </button>
                   <button
-                    className={`section-1-nav-btn section-1-nav-next ${
-                      carouselIndex >= maxCarouselIndex ? "disabled" : ""
-                    }`}
+                    className={`section-1-nav-btn section-1-nav-next ${carouselIndex >= maxCarouselIndex ? "disabled" : ""
+                      }`}
                     onClick={handleNextShop}
                     disabled={carouselIndex >= maxCarouselIndex}
                   >
@@ -500,215 +445,323 @@ function UserProductsView() {
       {/* SECTION 2: DISCOVER PRODUCTS */}
       <section className="section-2-discover-products">
         <div className="main-content-redesigned">
-        <div className="section-2-header-glass">
-          <div className="section-2-title-wrapper">
-            <TrendingUp className="section-2-icon" />
-            <div>
-              <h2 className="section-2-title">Discover Products and Their Sentiment Insights</h2>
-            </div>
-          </div>
-
-          <div className="section-2-filters-wrapper">
-            <div className="section-2-search-wrapper">
-              <Search className="search-icon-glass" />
-              <input
-                type="text"
-                placeholder="Search products..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="search-input-glass"
-              />
+          <div className="section-2-header-glass">
+            <div className="section-2-header-top">
+              <div className="section-2-icon-box">
+                <TrendingUp size={24} />
+              </div>
+              <div className="section-2-title-group">
+                <h2 className="section-2-title">Discover Products and Their Sentiment Insights</h2>
+                <p className="section-2-subtitle-new">Explore products with real customer feedback and ratings</p>
+              </div>
             </div>
 
-            {/* Platform Filter */}
-            <div className="section-2-filter-single">
-              <Filter className="filter-icon-glass" />
-              <select
-                value={filterPlatform}
-                onChange={(e) => setFilterPlatform(e.target.value)}
-                className="filter-select-glass-2"
-              >
-                <option value="All">All Platforms</option>
-                <option value="Amazon">Amazon</option>
-                <option value="Yelp">Yelp</option>
-                
-                <option value="Shopee">Shopee</option>
-                <option value="Lazada">Lazada</option>
-              </select>
-            </div>
+            <div className="section-2-header-bottom">
+              <div className="section-2-search-container">
+                <Search className="search-icon-cyan" size={20} />
+                <input
+                  type="text"
+                  placeholder="Search products..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="section-2-search-input"
+                />
+              </div>
 
-            {/* Category Filter */}
-            <div className="section-2-filter-single">
-              <Filter className="filter-icon-glass" />
-              <select
-                value={filterCategory}
-                onChange={(e) => setFilterCategory(e.target.value)}
-                className="filter-select-glass-2"
-              >
-                {categories.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat === "All" ? "All Categories" : cat}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Shop Filter - dynamically filtered based on platform */}
-            <div className="section-2-filter-single">
-              <Filter className="filter-icon-glass" />
-              <select
-                value={filterShop}
-                onChange={(e) => setFilterShop(e.target.value)}
-                className="filter-select-glass-2"
-              >
-                <option value="All">All Shops</option>
-                {availableShops.map((shop) => (
-                  <option key={shop.id} value={shop.id}>
-                    {shop.shopName}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div className="section-2-products-grid">
-          {paginatedProducts.length === 0 ? (
-            <div className="section-2-no-products">
-              <p>No products found</p>
-            </div>
-          ) : (
-            paginatedProducts.map((product) => {
-              const platformIcon = getPlatformIcon(product.platform);
-              
-              return (
-                <div
-                  key={product.id}
-                  className="section-2-product-card"
-                  onClick={() => navigate(`/app/product/${product.id}`)}
-                >
-                  <div className="section-2-product-image-wrapper">
-                    <img
-                      src={
-  (product.images && product.images[0]) || 
-  product.image || 
-  "https://via.placeholder.com/150"
-}
-                      alt={product.name}
-                      className="section-2-product-image"
-                    />
-                    <div className="section-2-platform-badge">
-                      {platformIcon ? (
-                        <img 
-                          src={platformIcon} 
-                          alt={product.platform} 
-                          className="platformAycon-badge"
-                        />
-                      ) : (
-                        <span>{product.platform}</span>
-                      )}
-                    </div>
-                  </div>
-                  
-                  <div className="section-2-product-info">
-                    <h3 className="section-2-product-name">{product.name}</h3>
-                    
-                    {/* Shop Name Display */}
-                    {product.shopId && shops.find(s => s.id === product.shopId) && (
-                      <div className="section-2-shop-name">
-                        <ShoppingBag />
-                        <span>{shops.find(s => s.id === product.shopId).shopName}</span>
-                      </div>
-                    )}
-                    
-                    {product.category && (
-                      <span className="section-2-category-badge">
-                        {product.category}
-                      </span>
-                    )}
-                    <p className="section-2-product-description">{product.description}</p>
-                    
-                    <div className="section-2-product-rating">
-                      <div className="section-2-stars">
-                        {renderStars(product.starRating)}
-                      </div>
-                      <span className="section-2-rating-text">
-                        {product.starRating.toFixed(1)}
-                      </span>
-                    </div>
-                    
-                    <div className="section-2-product-footer">
-                      <span className="section-2-review-count">
-                        {(product.numberOfReviews || 0).toLocaleString()} reviews
-                      </span>
-                      <button
-                        className="section-2-view-btn"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate(`/app/product/${product.id}`);
-                        }}
-                      >
-                        <Eye size={16} /> View
-                      </button>
-                    </div>
-                  </div>
+              <div className="section-2-filters-container">
+                <div className="section-2-filter-main-icon">
+                  <Filter size={18} />
                 </div>
-              );
-            })
+                <div className="section-2-filter-group">
+                  <select
+                    value={filterPlatform}
+                    onChange={(e) => setFilterPlatform(e.target.value)}
+                    className="section-2-filter-select-new"
+                  >
+                    <option value="All">All Platforms</option>
+                    {platforms.filter(p => p !== 'All').map((plat) => (
+                      <option key={plat} value={plat}>{plat}</option>
+                    ))}
+                  </select>
+                  <div className="filter-divider"></div>
+                  <select
+                    value={filterCategory}
+                    onChange={(e) => setFilterCategory(e.target.value)}
+                    className="section-2-filter-select-new"
+                  >
+                    {categories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat === "All" ? "All Categories" : cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="section-2-products-grid">
+            {paginatedProducts.length === 0 ? (
+              <div className="section-2-no-products">
+                <p>No products found</p>
+              </div>
+            ) : (
+              paginatedProducts.map((product) => {
+                const platformIcon = getPlatformIcon(product.platform);
+
+                return (
+                  <div
+                    key={product.id}
+                    className="section-2-product-card"
+                    onClick={() => navigate(`/app/product/${product.id}`)}
+                  >
+                    <div className="section-2-product-image-wrapper">
+                      <img
+                        src={
+                          (product.images && product.images[0]) ||
+                          product.image ||
+                          "https://via.placeholder.com/150"
+                        }
+                        alt={product.name}
+                        className="section-2-product-image"
+                      />
+                      <div className="section-2-platform-badge">
+                        {platformIcon ? (
+                          <img
+                            src={platformIcon}
+                            alt={product.platform}
+                            className="platformAycon-badge"
+                          />
+                        ) : (
+                          <span>{product.platform}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="section-2-product-info">
+                      <h3 className="section-2-product-name">{product.name}</h3>
+
+                      {/* Shop Name Display */}
+                      {product.shopName && (
+                        <div className="section-2-shop-name">
+                          <ShoppingBag />
+                          <span>{product.shopName}</span>
+                        </div>
+                      )}
+
+                      {product.category && (
+                        <span className="section-2-category-badge">
+                          {product.category}
+                        </span>
+                      )}
+                      <p className="section-2-product-description">{product.description}</p>
+
+                      <div className="section-2-product-rating">
+                        <div className="section-2-stars">
+                          {renderStars(product.starRating)}
+                        </div>
+                        <span className="section-2-rating-text">
+                          {product.starRating.toFixed(1)}
+                        </span>
+                      </div>
+
+                      <div className="section-2-product-footer">
+                        <span className="section-2-review-count">
+                          {(product.numberOfReviews || 0).toLocaleString()} reviews
+                        </span>
+                        <button
+                          className="section-2-view-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/app/product/${product.id}`);
+                          }}
+                        >
+                          <Eye size={16} /> View
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {totalPages > 0 && (
+            <div className="section-2-pagination">
+              <button
+                className={`section-2-page-btn section-2-page-prev ${currentPage === 1 ? "disabled" : ""
+                  }`}
+                onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                disabled={currentPage === 1}
+              >
+                <ChevronLeft size={20} />
+              </button>
+
+              {getPageNumbers().map((page, index) => {
+                if (page === '...') {
+                  return (
+                    <span key={`dots-${index}`} className="section-2-page-dots">
+                      ...
+                    </span>
+                  );
+                }
+                return (
+                  <button
+                    key={page}
+                    className={`section-2-page-btn ${currentPage === page ? "active" : ""
+                      }`}
+                    onClick={() => setCurrentPage(page)}
+                  >
+                    {page}
+                  </button>
+                );
+              })}
+
+              <button
+                className={`section-2-page-btn section-2-page-next ${currentPage === totalPages ? "disabled" : ""
+                  }`}
+                onClick={() =>
+                  setCurrentPage((prev) => Math.min(totalPages, prev + 1))
+                }
+                disabled={currentPage === totalPages}
+              >
+                <ChevronRight size={20} />
+              </button>
+            </div>
           )}
         </div>
+      </section>
 
-        {totalPages > 0 && (
-          <div className="section-2-pagination">
-            <button
-              className={`section-2-page-btn section-2-page-prev ${
-                currentPage === 1 ? "disabled" : ""
-              }`}
-              onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
-              disabled={currentPage === 1}
-            >
-              <ChevronLeft size={20} />
-            </button>
+      <div className="section-divider"></div>
 
-            {getPageNumbers().map((page, index) => {
-              if (page === '...') {
-                return (
-                  <span key={`dots-${index}`} className="section-2-page-dots">
-                    ...
-                  </span>
-                );
-              }
-              return (
-                <button
-                  key={page}
-                  className={`section-2-page-btn ${
-                    currentPage === page ? "active" : ""
-                  }`}
-                  onClick={() => setCurrentPage(page)}
-                >
-                  {page}
-                </button>
-              );
-            })}
+      {/* ═══════════════════════════════════════════════════════════
+          SECTION 3: EXPLORE SHOPS ACROSS PLATFORMS
+          ═══════════════════════════════════════════════════════════ */}
+      <section className="section-3-explore-shops">
+        <div className="section-3-container">
+          {/* Decorative Squares */}
+          <div className="section3DecoSquare section3DecoSquare--alpha"></div>
+          <div className="section3DecoSquare section3DecoSquare--beta"></div>
+          <div className="section3DecoSquare section3DecoSquare--gamma"></div>
+          <div className="section3DecoSquare section3DecoSquare--delta"></div>
 
-            <button
-              className={`section-2-page-btn section-2-page-next ${
-                currentPage === totalPages ? "disabled" : ""
-              }`}
-              onClick={() =>
-                setCurrentPage((prev) => Math.min(totalPages, prev + 1))
-              }
-              disabled={currentPage === totalPages}
-            >
-              <ChevronRight size={20} />
-            </button>
+          <div className="section-3-header">
+            <div className="section-3-title-group">
+              <h2 className="section-3-title">Explore Shops Across Platforms</h2>
+              <p className="section-3-subtitle">
+                Browse through all available shops on your favorite platforms
+              </p>
+            </div>
+
+            <div className="section-3-filter-wrapper">
+              <Filter className="filter-icon-glass" />
+              <select
+                value={filterPlatformShops}
+                onChange={(e) => {
+                  setFilterPlatformShops(e.target.value);
+                  setCarouselIndex(0);
+                }}
+                className="section-3-filter-select"
+              >
+                <option value="All">All Platforms</option>
+                {platforms.filter(p => p !== 'All').map((plat) => (
+                  <option key={plat} value={plat}>{plat}</option>
+                ))}
+              </select>
+            </div>
           </div>
-        )}
+
+          <div className="section-3-shop-list">
+            {filteredRecommendedShops.length === 0 ? (
+              <div className="section-3-no-shops">
+                <p>No shops available for this platform</p>
+              </div>
+            ) : (
+              filteredRecommendedShops.map((shop) => {
+                const platformIcon = getPlatformIcon(shop.platform);
+                const shopRating = shopRatingMap[shop.shopName] || 0;
+                const shopProducts = productCountMap[shop.shopName] || 0;
+                const shopReviews = reviewCountMap[shop.shopName] || 0;
+
+                return (
+                  <a
+                    key={shop.shopName}
+                    className="section-3-shop-card"
+                    href={shop.shopURL || "#"}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => {
+                      if (!shop.shopURL) e.preventDefault();
+                    }}
+                  >
+                    <div className="section-3-shop-image-wrapper">
+                      {shop.shopImage ? (
+                        <img
+                          src={shop.shopImage}
+                          alt={shop.shopName}
+                          className="section-3-shop-image"
+                        />
+                      ) : (
+                        <div className="section-3-shop-placeholder">
+                          <ShoppingBag size={40} />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="section-3-shop-info">
+                      <div className="section-3-shop-info-top">
+                        <h3 className="section-3-shop-name">{shop.shopName}</h3>
+                        <p className="section-3-shop-description">
+                          {shop.shopDescription}
+                        </p>
+                      </div>
+
+                      <div className="section-3-shop-meta">
+                        <div className="section-3-meta-item">
+                          {platformIcon ? (
+                            <img
+                              src={platformIcon}
+                              alt={shop.platform}
+                              className="section-3-platform-icon"
+                            />
+                          ) : (
+                            <Package size={16} className="section-3-meta-icon" />
+                          )}
+                          <span>
+                            Platform: <strong>{shop.platform}</strong>
+                          </span>
+                        </div>
+                        <div className="section-3-meta-item">
+                          <Package size={16} className="section-3-meta-icon" />
+                          <span>
+                            Products: <strong>{shopProducts}</strong>
+                          </span>
+                        </div>
+                        <div className="section-3-meta-item">
+                          <MessageSquare size={16} className="section-3-meta-icon" />
+                          <span>
+                            Reviews: <strong>{shopReviews}</strong>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="section-3-shop-rating-wrapper">
+                      <div className="section-3-shop-stars">
+                        {renderStars(shopRating)}
+                      </div>
+                      <span className="section-3-shop-rating-value">
+                        {shopRating.toFixed(1)}
+                      </span>
+                    </div>
+                  </a>
+                );
+              })
+            )}
+          </div>
         </div>
       </section>
     </div>
-
-    
   );
 }
 

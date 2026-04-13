@@ -292,6 +292,8 @@
   top: 7rem;
   max-height: calc(100vh - 8rem);
   overflow-y: auto;
+  padding-right: 1.25rem;
+  scrollbar-gutter: stable;
   z-index: 5;
 }
 

@@ -8,23 +8,8 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
-import { Star, User, ChevronLeft, TrendingUp, MessageSquare, ChevronRight, ChevronLeft as ChevronLeftIcon } from "lucide-react";
-import { db } from "../../firebase";
-import { doc, getDoc, collection, getDocs } from "firebase/firestore";
+import { Star, User, ChevronLeft, TrendingUp, MessageSquare, ChevronRight, ChevronLeft as ChevronLeftIcon, ChevronDown } from "lucide-react";
 import "./ProductDetails.css";
-
-import { Bar } from "react-chartjs-2";
-import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  Title,
-  Tooltip as ChartTooltip,
-  Legend as ChartLegend,
-} from "chart.js";
-
-ChartJS.register(CategoryScale, LinearScale, BarElement, Title, ChartTooltip, ChartLegend);
 
 import { Bar } from "react-chartjs-2";
 import {
@@ -65,6 +50,11 @@ function ProductDetails() {
   const [loadingKeywords, setLoadingKeywords] = useState(true);
   const [keywordFilter, setKeywordFilter] = useState("positive");
 
+  // Praises & Complaints States
+  const [praises, setPraises] = useState([]);
+  const [complaints, setComplaints] = useState([]);
+  const [loadingPraises, setLoadingPraises] = useState(true);
+
   // Star Rating Sentiment States
   const [starRatingData, setStarRatingData] = useState([]);
   const [loadingStarRating, setLoadingStarRating] = useState(true);
@@ -78,6 +68,7 @@ function ProductDetails() {
   const [selectedStarRating, setSelectedStarRating] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
   const reviewsPerPage = 10;
+  const [descriptionOpen, setDescriptionOpen] = useState(false);
 
   // ─── Helpers ─────────────────────────
   const renderStars = (rating = 0) =>
@@ -154,14 +145,14 @@ const totalPages = Math.ceil(uniqueReviews.length / reviewsPerPage);
 
   // ─── Fetch Reviews with New API ─────────────────────────
   useEffect(() => {
-    if (!product?.name) return;
+    if (!productId) return;
 
     const fetchReviews = async () => {
       setCurrentPage(1); // Reset to first page on filter change
       setLoadingDetailedReviews(true);
       try {
         const params = new URLSearchParams();
-        params.append('name', product.name);
+        params.append('name', productId);
         
         if (selectedAspectFilter !== 'all') {
           params.append('aspect', selectedAspectFilter);
@@ -190,23 +181,23 @@ const totalPages = Math.ceil(uniqueReviews.length / reviewsPerPage);
     };
 
     fetchReviews();
-  }, [product?.name, selectedAspectFilter, selectedSentimentFilter]);
+  }, [productId, selectedAspectFilter, selectedSentimentFilter]);
 
   // ─── Fetch Keywords ─────────────────────────
   useEffect(() => {
-    if (!product?.name) return;
+    if (!productId) return;
 
     const fetchKeywords = async () => {
       setLoadingKeywords(true);
       try {
         const posRes = await fetch(
-          `http://localhost:8000/extract_keywords?name=${encodeURIComponent(product.name)}&sentiment=positive&top_n=7`
+          `http://localhost:8000/extract_keywords?name=${encodeURIComponent(productId)}&sentiment=positive&top_n=7`
         );
         const posData = await posRes.json();
         setPositiveKeywords(posData.keywords || []);
 
         const negRes = await fetch(
-          `http://localhost:8000/extract_keywords?name=${encodeURIComponent(product.name)}&sentiment=negative&top_n=7`
+          `http://localhost:8000/extract_keywords?name=${encodeURIComponent(productId)}&sentiment=negative&top_n=7`
         );
         const negData = await negRes.json();
         setNegativeKeywords(negData.keywords || []);
@@ -220,17 +211,40 @@ const totalPages = Math.ceil(uniqueReviews.length / reviewsPerPage);
     };
 
     fetchKeywords();
-  }, [product?.name]);
+  }, [productId]);
+
+  // ─── Fetch Praises & Complaints ─────────────────────────
+  useEffect(() => {
+    if (!productId) return;
+
+    const fetchPraises = async () => {
+      setLoadingPraises(true);
+      try {
+        const res = await fetch(
+          `http://localhost:8000/top_praises_complaints?name=${encodeURIComponent(productId)}`
+        );
+        const data = await res.json();
+        setPraises(data.praises || []);
+        setComplaints(data.complaints || []);
+      } catch (err) {
+        console.error("Failed to fetch praises/complaints:", err);
+      } finally {
+        setLoadingPraises(false);
+      }
+    };
+
+    fetchPraises();
+  }, [productId]);
 
   // ─── Fetch Star Rating Sentiment ─────────────────────────
   useEffect(() => {
-    if (!product?.name) return;
+    if (!productId) return;
 
     const fetchStarRatingSentiment = async () => {
       setLoadingStarRating(true);
       try {
         const response = await fetch(
-          `http://localhost:8000/sentiment_by_star_rating?name=${encodeURIComponent(product.name)}`
+          `http://localhost:8000/sentiment_by_star_rating?name=${encodeURIComponent(productId)}`
         );
         const data = await response.json();
         setStarRatingData(data.star_ratings || []);
@@ -243,7 +257,7 @@ const totalPages = Math.ceil(uniqueReviews.length / reviewsPerPage);
     };
 
     fetchStarRatingSentiment();
-  }, [product?.name]);
+  }, [productId]);
 
   // ─── Fetch Main Data ─────────────────────────
   useEffect(() => {
@@ -257,38 +271,62 @@ const totalPages = Math.ceil(uniqueReviews.length / reviewsPerPage);
       setShop(null);
 
       try {
-        const productRef = doc(db, "products", productId);
-        const productSnap = await getDoc(productRef);
-        if (!productSnap.exists()) throw new Error("Product not found");
+        // 1. Get ALL product metadata from CSV via backend API
+        const productRes = await fetch(
+          `http://localhost:8000/product_info/${productId}`
+        );
+        if (!productRes.ok) throw new Error("Product not found");
+        const productData = await productRes.json();
 
-        const productData = { id: productSnap.id, ...productSnap.data() };
-
-        // Initialize product images
+        // Initialize product images from CSV (Image 1, Image 2, Image 3)
         const images = productData.images || [productData.image];
         setProductImages(images.filter(img => img));
 
-        let starRating = 0;
-        let numberOfReviews = 0;
+        // Star rating and total reviews come directly from CSV
+        const starRating = productData.starRating || 0;
+        const numberOfReviews = productData.totalReviews || 0;
 
-        try {
-          const res1 = await fetch(
-            `http://localhost:8000/predict_sentiment?name=${encodeURIComponent(productData.name)}`
+        // Set the product state
+        setProduct({ ...productData, starRating, numberOfReviews });
+
+        // 2. Get shop data (comes from CSV via product_info)
+        if (productData.shopName) {
+          // Get all products to calculate shop average rating
+          const allProductsRes = await fetch("http://localhost:8000/all_products");
+          const allProductsData = await allProductsRes.json();
+          const allProducts = allProductsData.products || [];
+          setProducts(allProducts);
+
+          // Filter products by same shop name
+          const shopProducts = allProducts.filter(
+            (p) => p.shopName === productData.shopName
           );
-          const json1 = await res1.json();
-          numberOfReviews = json1.total_reviews || 0;
-        } catch {}
-
-        try {
-          const res2 = await fetch(
-            `http://localhost:8000/product_stats?name=${encodeURIComponent(productData.name)}`
+          const productCount = shopProducts.length;
+          const totalRating = shopProducts.reduce(
+            (sum, p) => sum + (p.starRating || 0), 0
           );
-          const json2 = await res2.json();
-          starRating = json2.average_rating || 0;
-        } catch {}
+          const avgRating = productCount ? totalRating / productCount : 0;
 
+          setShop({
+            id: productData.shopName.toLowerCase().replace(/ /g, "_"),
+            shopName: productData.shopName,
+            shopImage: productData.shopImage || "",
+            shopURL: productData.shopLink || "",
+            platform: productData.platform || "",
+            averageRating: avgRating,
+            productCount,
+          });
+        } else {
+          // Still fetch all products for related products section
+          const allProductsRes = await fetch("http://localhost:8000/all_products");
+          const allProductsData = await allProductsRes.json();
+          setProducts(allProductsData.products || []);
+        }
+
+        // 3. Fetch aspect sentiment chart
         try {
           const aspectRes = await fetch(
-            `http://localhost:8000/aspect_sentiment_chart?name=${encodeURIComponent(productData.name)}`
+            `http://localhost:8000/aspect_sentiment_chart?name=${encodeURIComponent(productId)}`
           );
           const aspectJson = await aspectRes.json();
           setAspectChartData(aspectJson.chartData || []);
@@ -296,48 +334,10 @@ const totalPages = Math.ceil(uniqueReviews.length / reviewsPerPage);
           console.error("Failed to fetch aspect sentiment:", err);
         }
 
-        const querySnapshot = await getDocs(collection(db, "products"));
-        const allProducts = querySnapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-        setProducts(allProducts);
-
-        setProduct({ ...productData, starRating, numberOfReviews });
-
-        if (productData.shopId) {
-          const shopRef = doc(db, "shops", productData.shopId);
-          const shopSnap = await getDoc(shopRef);
-          if (shopSnap.exists()) {
-            const shopData = { id: shopSnap.id, ...shopSnap.data() };
-
-            const querySnapshot = await getDocs(collection(db, "products"));
-            const shopProductsRaw = querySnapshot.docs
-              .map((doc) => ({ id: doc.id, ...doc.data() }))
-              .filter((p) => p.shopId === shopData.id);
-
-            const shopProducts = await Promise.all(
-              shopProductsRaw.map(async (p) => {
-                let pStar = 0;
-                try {
-                  const res = await fetch(
-                    `http://localhost:8000/product_stats?name=${encodeURIComponent(p.name)}`
-                  );
-                  const json = await res.json();
-                  pStar = json.average_rating || 0;
-                } catch {}
-                return { ...p, starRating: pStar };
-              })
-            );
-
-            const productCount = shopProducts.length;
-            const totalRating = shopProducts.reduce((sum, p) => sum + (p.starRating || 0), 0);
-            const avgRating = shopProducts.length ? totalRating / shopProducts.length : 0;
-
-            setShop({ ...shopData, averageRating: avgRating, productCount });
-          }
-        }
-
+        // 4. Fetch sentiment analysis
         try {
           const sentimentRes = await fetch(
-            `http://localhost:8000/predict_sentiment?name=${encodeURIComponent(productData.name)}`
+            `http://localhost:8000/predict_sentiment?name=${encodeURIComponent(productId)}`
           );
           const sentimentJson = await sentimentRes.json();
 
@@ -477,9 +477,19 @@ const totalPages = Math.ceil(uniqueReviews.length / reviewsPerPage);
               </div>
             </div>
 
-            <div className="description-boxies">
-              <h3>Product Description</h3>
-              <p>{product.description || "No description available."}</p>
+            <div className={`description-accordionies ${descriptionOpen ? 'openie' : ''}`}>
+              <button 
+                className="description-toggleies"
+                onClick={() => setDescriptionOpen(!descriptionOpen)}
+              >
+                <span>Full product description</span>
+                <ChevronDown size={20} className={`description-chevronies ${descriptionOpen ? 'rotatedies' : ''}`} />
+              </button>
+              {descriptionOpen && (
+                <div className="description-contentries">
+                  <p>{product.description || "No description available."}</p>
+                </div>
+              )}
             </div>
 
             {shop && (
@@ -521,13 +531,13 @@ const totalPages = Math.ceil(uniqueReviews.length / reviewsPerPage);
     </div>
     {/* ✅ Changed to product URL instead of shop URL */}
     <a 
-      href={product.productURL || '#'} 
+      href={product.productLink || '#'} 
       target="_blank" 
       rel="noopener noreferrer" 
       className="visit-shop-btnies"
       style={{
-        pointerEvents: product.productURL ? 'auto' : 'none',
-        opacity: product.productURL ? 1 : 0.5
+        pointerEvents: product.productLink ? 'auto' : 'none',
+        opacity: product.productLink ? 1 : 0.5
       }}
     >
       View Product <ChevronRight size={18} />
@@ -744,6 +754,91 @@ const totalPages = Math.ceil(uniqueReviews.length / reviewsPerPage);
                       </div>
                     );
                   })()
+                )}
+              </div>
+            </div>
+
+            {/* Praises & Complaints Section - Full Width */}
+            <div className="chart-cardies chart-fullies">
+              <div className="chart-headeries">
+                <div>
+                  <h3>Top Praises & Complaints</h3>
+                  <p className="chart-subtitleies">"What customers love and what they dislike"</p>
+                </div>
+              </div>
+              <div className="chart-bodies" style={{ display: 'flex', gap: '20px', minHeight: '200px', flexDirection: window.innerWidth < 768 ? 'column' : 'row' }}>
+                {loadingPraises ? (
+                   <div style={{ width: '100%', textAlign: 'center', color: '#EEEEEE', padding: '40px 0' }}>
+                     <p>⏳ Analyzing feedback...</p>
+                   </div>
+                ) : praises.length === 0 && complaints.length === 0 ? (
+                   <div style={{ width: '100%', textAlign: 'center', color: '#EEEEEE', padding: '40px 0' }}>
+                     <p>⚠️ No clear praises or complaints found for this product.</p>
+                   </div>
+                ) : (
+                   <>
+                     {/* What they love */}
+                     <div style={{ flex: 1, background: 'rgba(16, 185, 129, 0.05)', borderRadius: '15px', padding: '25px', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
+                       <h4 style={{ color: '#10b981', marginTop: 0, marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '18px' }}>
+                         <span style={{ fontSize: '24px' }}>👍</span> What they love
+                       </h4>
+                       {praises.length > 0 ? (
+                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+                           {praises.map((p, i) => (
+                             <div key={i} style={{ 
+                               background: 'rgba(16, 185, 129, 0.15)', 
+                               color: '#10b981', 
+                               padding: '10px 18px', 
+                               borderRadius: '20px', 
+                               fontSize: '14px', 
+                               fontWeight: '600',
+                               border: '1px solid rgba(16, 185, 129, 0.3)',
+                               display: 'flex',
+                               alignItems: 'center'
+                             }}>
+                               {p.label} 
+                               <span style={{ opacity: 0.8, marginLeft: '8px', fontSize: '12px', background: 'rgba(16,185,129,0.2)', padding: '2px 8px', borderRadius: '10px' }}>
+                                 {p.count}
+                               </span>
+                             </div>
+                           ))}
+                         </div>
+                       ) : (
+                         <p style={{ color: 'rgba(238,238,238,0.5)', fontSize: '14px', fontStyle: 'italic' }}>No common praises detected.</p>
+                       )}
+                     </div>
+                     
+                     {/* What they dislike */}
+                     <div style={{ flex: 1, background: 'rgba(239, 68, 68, 0.05)', borderRadius: '15px', padding: '25px', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
+                       <h4 style={{ color: '#ef4444', marginTop: 0, marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '18px' }}>
+                         <span style={{ fontSize: '24px' }}>👎</span> What they dislike
+                       </h4>
+                       {complaints.length > 0 ? (
+                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+                           {complaints.map((c, i) => (
+                             <div key={i} style={{ 
+                               background: 'rgba(239, 68, 68, 0.15)', 
+                               color: '#ef4444', 
+                               padding: '10px 18px', 
+                               borderRadius: '20px', 
+                               fontSize: '14px', 
+                               fontWeight: '600',
+                               border: '1px solid rgba(239, 68, 68, 0.3)',
+                               display: 'flex',
+                               alignItems: 'center'
+                             }}>
+                               {c.label} 
+                               <span style={{ opacity: 0.8, marginLeft: '8px', fontSize: '12px', background: 'rgba(239,68,68,0.2)', padding: '2px 8px', borderRadius: '10px' }}>
+                                 {c.count}
+                               </span>
+                             </div>
+                           ))}
+                         </div>
+                       ) : (
+                         <p style={{ color: 'rgba(238,238,238,0.5)', fontSize: '14px', fontStyle: 'italic' }}>No common complaints detected.</p>
+                       )}
+                     </div>
+                   </>
                 )}
               </div>
             </div>
